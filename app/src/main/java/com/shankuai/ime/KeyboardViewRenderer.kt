@@ -62,6 +62,9 @@ class KeyboardViewRenderer(
         fun onToggleBold()
         fun onPasteClick()
         fun onClipboardItemClick(text: String)
+        fun onTogglePinClipboardItem(text: String)
+        fun onDeleteClipboardItem(text: String)
+        fun isClipboardItemPinned(text: String): Boolean
         fun onClearClipboardHistory()
         fun getClipboardItems(): List<String>
         fun onPhrasesClick()
@@ -95,7 +98,12 @@ class KeyboardViewRenderer(
         val showHintDigits: Boolean
     )
 
-    fun renderTopBar(
+    /**
+     * Renders the dynamic top bar content next to the persistent [MascotView] slot.
+     * Keeping the mascot outside this container guarantees smooth squash-and-stretch
+     * animations that never get cut off by per-keystroke re-renders.
+     */
+    fun renderTopBarContent(
         container: FrameLayout,
         state: InputStateMachine,
         cfg: RenderConfig
@@ -107,21 +115,15 @@ class KeyboardViewRenderer(
 
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(theme.barBg)
         }
-
-        bar.addView(View(context).apply {
-            setBackgroundColor(theme.barDivider)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
-        })
 
         if (hasComposing) {
             val pyRow = TextView(context).apply {
                 text = state.preedit
                 typeface = cfg.typeface
                 setTextColor(theme.accent)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setPadding(dp(12), dp(4), dp(12), 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setPadding(dp(4), dp(3), dp(10), 0)
                 maxLines = 1
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.START
@@ -132,8 +134,8 @@ class KeyboardViewRenderer(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
-            setPadding(dp(6), dp(2), dp(6), dp(2))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+            setPadding(dp(2), dp(4), dp(6), dp(4))
         }
 
         if (hasComposing || hasNextWords) {
@@ -177,25 +179,6 @@ class KeyboardViewRenderer(
                 })
             }
         } else {
-            val brand = TextView(context).apply {
-                text = "山快"
-                typeface = cfg.typeface
-                setTextColor(theme.accent)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                gravity = Gravity.CENTER
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                background = roundedBg(theme.accentSoftBg, 10f)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    dp(32)
-                ).apply { marginEnd = dp(6) }
-                setOnClickListener {
-                    callbacks.feedback()
-                    callbacks.onOpenSettings()
-                }
-            }
-            row.addView(brand)
-
             val toolsScroll = HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
@@ -205,19 +188,12 @@ class KeyboardViewRenderer(
                 gravity = Gravity.CENTER_VERTICAL
             }
 
-            toolsRow.addView(makeToolChip("B", active = cfg.isBold, boldGlyph = true, cfg = cfg) {
-                callbacks.onToggleBold()
-            })
-
-            toolsRow.addView(
-                makeToolChip("☺", active = state.panelMode == InputStateMachine.PanelMode.EMOJI, cfg = cfg) {
-                    callbacks.onToggleEmojiPanel()
-                }
-            )
+            val clipCount = callbacks.getClipboardItems().size
+            val clipLabel = if (clipCount > 0) "剪贴板 $clipCount" else "剪贴板"
 
             toolsRow.addView(
                 makeToolChip(
-                    "粘贴",
+                    clipLabel,
                     active = state.panelMode == InputStateMachine.PanelMode.CLIPBOARD,
                     cfg = cfg
                 ) {
@@ -236,6 +212,12 @@ class KeyboardViewRenderer(
             )
 
             toolsRow.addView(
+                makeToolChip("☺", active = state.panelMode == InputStateMachine.PanelMode.EMOJI, cfg = cfg) {
+                    callbacks.onToggleEmojiPanel()
+                }
+            )
+
+            toolsRow.addView(
                 makeToolChip(
                     "编辑",
                     active = state.panelMode == InputStateMachine.PanelMode.EDIT,
@@ -245,24 +227,32 @@ class KeyboardViewRenderer(
                 }
             )
 
+            toolsRow.addView(makeToolChip("B", active = cfg.isBold, boldGlyph = true, cfg = cfg) {
+                callbacks.onToggleBold()
+            })
+
             toolsScroll.addView(toolsRow)
             row.addView(toolsScroll)
 
-            row.addView(makeToolChip("⚙", active = false, cfg = cfg) {
+            // Subtle vertical divider separating scrollable actions from pinned system icons
+            row.addView(View(context).apply {
+                setBackgroundColor(theme.barDivider)
+                layoutParams = LinearLayout.LayoutParams(dp(1), dp(18)).apply {
+                    marginStart = dp(2)
+                    marginEnd = dp(6)
+                }
+            })
+
+            row.addView(makeIconChip("⚙", cfg = cfg) {
                 callbacks.onOpenSettings()
             })
 
-            row.addView(makeToolChip("⌄", active = false, cfg = cfg) {
+            row.addView(makeIconChip("⌄", cfg = cfg, isLast = true) {
                 callbacks.onHideKeyboard()
             })
         }
 
         bar.addView(row)
-        bar.addView(View(context).apply {
-            setBackgroundColor(theme.barDivider)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
-        })
-
         container.addView(bar)
     }
 
@@ -577,11 +567,12 @@ class KeyboardViewRenderer(
             })
         } else {
             items.forEachIndexed { idx, clipText ->
+                val isPinned = callbacks.isClipboardItemPinned(clipText)
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                    background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                    setPadding(dp(10), dp(8), dp(8), dp(8))
+                    background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 9f)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -592,25 +583,59 @@ class KeyboardViewRenderer(
                     }
                 }
                 row.addView(TextView(context).apply {
-                    text = "${idx + 1}"
+                    text = if (isPinned) "顶" else "${idx + 1}"
                     typeface = cfg.boldTypeface
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setTextColor(cfg.theme.accent)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isPinned) 10f else 12f)
+                    setTextColor(if (isPinned) cfg.theme.accentText else cfg.theme.accent)
                     gravity = Gravity.CENTER
-                    background = roundedBg(cfg.theme.accentSoftBg, 6f)
+                    background = roundedBg(if (isPinned) cfg.theme.accent else cfg.theme.accentSoftBg, 6f)
                     layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply {
-                        marginEnd = dp(10)
+                        marginEnd = dp(9)
                     }
                 })
                 row.addView(TextView(context).apply {
-                    text = ClipboardHistory.preview(clipText, maxLen = 48)
+                    text = ClipboardHistory.preview(clipText, maxLen = 40)
                     typeface = cfg.typeface
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                     setTextColor(cfg.theme.keyText)
                     maxLines = 1
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                row.addView(TextView(context).apply {
+                    text = if (isPinned) "取消" else "置顶"
+                    typeface = cfg.typeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setTextColor(if (isPinned) cfg.theme.accent else cfg.theme.mutedText)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(7), dp(4), dp(7), dp(4))
+                    background = roundedBg(
+                        if (isPinned) cfg.theme.accentSoftBg else cfg.theme.keyFuncBg,
+                        6f
+                    )
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = dp(6) }
+                    setOnClickListener {
+                        callbacks.feedback()
+                        callbacks.onTogglePinClipboardItem(clipText)
+                    }
+                })
+                row.addView(TextView(context).apply {
+                    text = "✕"
+                    typeface = cfg.typeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(cfg.theme.mutedText)
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                        marginStart = dp(4)
+                    }
+                    setOnClickListener {
+                        callbacks.feedback()
+                        callbacks.onDeleteClipboardItem(clipText)
+                    }
                 })
                 listCol.addView(row)
             }
@@ -796,17 +821,41 @@ class KeyboardViewRenderer(
         return TextView(context).apply {
             text = label
             typeface = if (boldGlyph) cfg.boldTypeface else cfg.typeface
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length >= 2) 13f else 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length >= 2) 12.5f else 15.5f)
             setTextColor(if (active) cfg.theme.accentText else cfg.theme.keyText)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            minWidth = dp(38)
-            setPadding(dp(10), dp(2), dp(10), dp(2))
-            background = roundedBg(if (active) cfg.theme.accent else cfg.theme.keyFuncBg, 10f)
+            minWidth = dp(34)
+            setPadding(dp(11), dp(2), dp(11), dp(2))
+            background = roundedBg(if (active) cfg.theme.accent else cfg.theme.keyFuncBg, 11f)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 dp(32)
             ).apply { marginEnd = dp(5) }
+            setOnClickListener {
+                callbacks.feedback()
+                onClick()
+            }
+        }
+    }
+
+    private fun makeIconChip(
+        label: String,
+        cfg: RenderConfig,
+        isLast: Boolean = false,
+        onClick: () -> Unit
+    ): TextView {
+        return TextView(context).apply {
+            text = label
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(cfg.theme.mutedText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = roundedBg(0x00000000, 10f)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+                if (!isLast) marginEnd = dp(2)
+            }
             setOnClickListener {
                 callbacks.feedback()
                 onClick()

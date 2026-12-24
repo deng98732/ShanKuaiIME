@@ -85,7 +85,11 @@ class KeyboardController(
     private var activeBackspaceView: View? = null
 
     private lateinit var rootLayout: LinearLayout
-    private lateinit var topBarContainer: FrameLayout
+    private lateinit var topBarWrapper: LinearLayout
+    private lateinit var topBarDividerTop: View
+    private lateinit var topBarDividerBottom: View
+    private lateinit var topBarContentContainer: FrameLayout
+    private lateinit var mascotView: MascotView
     private lateinit var bodyContainer: FrameLayout
 
     private val density = context.resources.displayMetrics.density
@@ -124,6 +128,8 @@ class KeyboardController(
         theme = KeyboardTheme.resolve(context, prefs.themeMode)
         rootLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setBackgroundColor(theme.bgTray)
             setPadding(0, 0, 0, dp(8))
             layoutParams = ViewGroup.LayoutParams(
@@ -132,11 +138,46 @@ class KeyboardController(
             )
         }
 
-        topBarContainer = FrameLayout(context).apply {
+        topBarDividerTop = View(context).apply {
+            setBackgroundColor(theme.barDivider)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+        }
+
+        topBarWrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            setBackgroundColor(theme.barBg)
+            setPadding(dp(6), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
+        }
+
+        mascotView = MascotView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(36)).apply {
+                marginEnd = dp(4)
+                gravity = android.view.Gravity.BOTTOM
+            }
+            contentDescription = "山快吉祥物"
+            setOnClickListener {
+                feedback()
+                triggerHappy()
+            }
+        }
+
+        topBarContentContainer = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        topBarWrapper.addView(mascotView)
+        topBarWrapper.addView(topBarContentContainer)
+
+        topBarDividerBottom = View(context).apply {
+            setBackgroundColor(theme.barDivider)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
         }
 
         bodyContainer = FrameLayout(context).apply {
@@ -146,7 +187,9 @@ class KeyboardController(
             )
         }
 
-        rootLayout.addView(topBarContainer)
+        rootLayout.addView(topBarDividerTop)
+        rootLayout.addView(topBarWrapper)
+        rootLayout.addView(topBarDividerBottom)
         rootLayout.addView(bodyContainer)
 
         applyRender(InputStateMachine.RenderScope.ALL)
@@ -157,6 +200,9 @@ class KeyboardController(
         if (!::rootLayout.isInitialized) return
         theme = KeyboardTheme.resolve(context, prefs.themeMode)
         rootLayout.setBackgroundColor(theme.bgTray)
+        topBarWrapper.setBackgroundColor(theme.barBg)
+        topBarDividerTop.setBackgroundColor(theme.barDivider)
+        topBarDividerBottom.setBackgroundColor(theme.barDivider)
         applyRender(InputStateMachine.RenderScope.ALL)
     }
 
@@ -244,7 +290,7 @@ class KeyboardController(
         val cfg = renderConfig()
         when (scope) {
             InputStateMachine.RenderScope.TOP_BAR -> {
-                renderer.renderTopBar(topBarContainer, state, cfg)
+                renderer.renderTopBarContent(topBarContentContainer, state, cfg)
             }
             InputStateMachine.RenderScope.BODY -> {
                 // Rebuilding body replaces key views; cancel pending long-press and popup safely
@@ -255,7 +301,7 @@ class KeyboardController(
             }
             InputStateMachine.RenderScope.ALL -> {
                 cancelAllTransient()
-                renderer.renderTopBar(topBarContainer, state, cfg)
+                renderer.renderTopBarContent(topBarContentContainer, state, cfg)
                 renderer.renderBody(bodyContainer, state, cfg)
             }
             InputStateMachine.RenderScope.NONE -> Unit
@@ -267,12 +313,14 @@ class KeyboardController(
     override fun onLetterDown(view: View, lower: String, display: String, hint: String) {
         longPressFiredKey = null
         feedback()
+        if (::mascotView.isInitialized) mascotView.triggerSquash()
         val cfg = renderConfig()
         popup.show(view, display, cfg.typeface, cfg.theme)
         timers.startLongPress(lower) {
             if (!view.isAttachedToWindow) return@startLongPress
             longPressFiredKey = lower
             feedback()
+            if (::mascotView.isInitialized) mascotView.triggerBounce(celebrate = false)
             popup.show(view, hint, cfg.typeface, cfg.theme)
             apply(state.onLongPressHint(hint))
         }
@@ -285,12 +333,14 @@ class KeyboardController(
             longPressFiredKey = null
             return
         }
+        if (::mascotView.isInitialized) mascotView.triggerBounce(celebrate = false)
         apply(state.onLetterTyped(lower))
     }
 
     override fun onLetterCancel(view: View, lower: String) {
         timers.cancelLongPress(lower)
         if (longPressFiredKey == lower) longPressFiredKey = null
+        if (::mascotView.isInitialized) mascotView.settleToRest()
         popup.dismiss(view)
     }
 
@@ -304,6 +354,7 @@ class KeyboardController(
         activeBackspaceView = view
         val startedWithComposing = state.hasComposing
         feedback()
+        if (::mascotView.isInitialized) mascotView.triggerSquash()
         apply(state.onBackspaceStep())
         if (startedWithComposing && !state.hasComposing) {
             // Stop after clearing the last pinyin char so holding doesn't erase confirmed text
@@ -330,6 +381,7 @@ class KeyboardController(
             activeBackspaceView = null
         }
         timers.stopRepeatDelete()
+        if (::mascotView.isInitialized) mascotView.triggerBounce(celebrate = false)
     }
 
     override fun onBackspaceSwipeLeft(view: View) {
@@ -338,6 +390,7 @@ class KeyboardController(
         }
         timers.stopRepeatDelete()
         feedback()
+        if (::mascotView.isInitialized) mascotView.triggerBounce(celebrate = false)
         apply(state.onBackspaceSwipeLeft())
     }
 
@@ -349,10 +402,12 @@ class KeyboardController(
     }
 
     override fun onSymbolTap(sym: String) {
+        if (::mascotView.isInitialized) mascotView.triggerBounce(celebrate = false)
         apply(state.onSymbolTyped(sym))
     }
 
     override fun onSpaceTap() {
+        if (::mascotView.isInitialized) mascotView.triggerBounce(celebrate = state.hasComposing)
         apply(state.onSpace())
     }
 
@@ -402,14 +457,17 @@ class KeyboardController(
     }
 
     override fun onCommitCandidate(cand: Candidate) {
+        if (::mascotView.isInitialized) mascotView.triggerHappy()
         apply(state.onCommitCandidate(cand))
     }
 
     override fun onCommitNextWord(word: String) {
+        if (::mascotView.isInitialized) mascotView.triggerHappy()
         apply(state.onCommitNextWord(word))
     }
 
     override fun onCommitEmoji(text: String) {
+        if (::mascotView.isInitialized) mascotView.triggerHappy()
         apply(state.onCommitEmojiOrKaomoji(text))
     }
 
@@ -433,12 +491,26 @@ class KeyboardController(
 
     override fun onClipboardItemClick(text: String) {
         listener.onCommitText(text)
+        if (::mascotView.isInitialized) mascotView.triggerHappy()
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 
-    override fun onClearClipboardHistory() {
-        clipboardHistory.clear()
+    override fun onTogglePinClipboardItem(text: String) {
+        clipboardHistory.togglePin(text)
+        if (::mascotView.isInitialized) mascotView.triggerHappy()
         applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onDeleteClipboardItem(text: String) {
+        clipboardHistory.remove(text)
+        applyRender(InputStateMachine.RenderScope.ALL)
+    }
+
+    override fun isClipboardItemPinned(text: String): Boolean = clipboardHistory.isPinned(text)
+
+    override fun onClearClipboardHistory() {
+        clipboardHistory.clear(keepPinned = true)
+        applyRender(InputStateMachine.RenderScope.ALL)
     }
 
     override fun getClipboardItems(): List<String> = clipboardHistory.items()
@@ -449,6 +521,7 @@ class KeyboardController(
 
     override fun onPhraseItemClick(text: String) {
         listener.onCommitText(text)
+        if (::mascotView.isInitialized) mascotView.triggerHappy()
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 

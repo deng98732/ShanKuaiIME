@@ -64,4 +64,34 @@ class ClipboardHistoryTest {
         assertEquals("hello world", ClipboardHistory.preview("hello\nworld"))
         assertEquals("abcdef…", ClipboardHistory.preview("abcdefghij", maxLen = 6))
     }
+
+    @Test
+    fun togglePin_keepsPinnedItemsAtFrontAndSurvivesClear() {
+        val history = ClipboardHistory(maxItems = 5)
+        history.record("a")
+        history.record("b")
+        history.record("c")
+        assertTrue(history.togglePin("a"))
+        assertEquals(listOf("a", "c", "b"), history.items())
+
+        history.record("d")
+        assertEquals(listOf("a", "d", "c", "b"), history.items())
+
+        history.clear(keepPinned = true)
+        assertEquals(listOf("a"), history.items())
+
+        history.clear(keepPinned = false)
+        assertTrue(history.isEmpty())
+    }
+
+    @Test
+    fun remove_deletesNormalOrPinnedEntry() {
+        val history = ClipboardHistory(maxItems = 5)
+        history.record("a")
+        history.record("b")
+        history.togglePin("a")
+        history.remove("a")
+        history.remove("b")
+        assertTrue(history.isEmpty())
+    }
 }
