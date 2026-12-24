@@ -1,8 +1,8 @@
 {
-  "versionCode": 7,
-  "versionName": "1.5.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.5.0/ShanKuaiIME-v1.5.0-release.apk",
-  "changelog": "1. 词库大幅扩容至 200,000 条（合并 rime-ice 雾凇拼音 8105/base/ext，两字词增至 8.1 万、成语/四字词增至 5.3 万）\n2. 开启 APK 内 TSV 压缩，安装包体积依然轻量\n3. 预分配引擎索引容量并动态显示真实词条数量",
-  "sha256": "4e5543d8e78384203aa79c58cd14d790ec61c76d0ba77cb34eb0aba3d1672ab4",
+  "versionCode": 8,
+  "versionName": "1.5.1",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.5.1/ShanKuaiIME-v1.5.1-release.apk",
+  "changelog": "1. 修复空格键滑动移动光标后无法在光标处插入文字的问题（改用 setSelection + beginBatchEdit/endBatchEdit 原子定位）\n2. 拖动空格移动光标前自动结束当前组合态，避免新输入跳回末尾\n3. 按 Unicode 码点安全移动光标，支持 emoji 代理对不拆分",
+  "sha256": "601d49ece591f7adc22b14e315660363c974d0c4e1016e673d1857d81b7a02bd",
   "forceUpdate": false
 }
