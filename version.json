@@ -1,8 +1,8 @@
 {
-  "versionCode": 10,
-  "versionName": "1.6.1",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.6.1/ShanKuaiIME-v1.6.1-release.apk",
-  "changelog": "剪贴板历史上限由 5 条扩充至 25 条，支持滚动浏览最近复制记录",
-  "sha256": "f2ab4c4880f2a9cf7d9fd9e9053f93b410074c9f2f8932a13d20f5ad4b3b5957",
+  "versionCode": 11,
+  "versionName": "1.7.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.7.0/ShanKuaiIME-v1.7.0-release.apk",
+  "changelog": "新增统一陶土珊瑚橙像素吉祥物与 Q 弹压扁/弹跳交互；优化顶栏功能区排版；剪贴板支持置顶固定与单条删除；同步更新应用图标",
+  "sha256": "99f63641b3ed464e240938d1fb9309e7cd75f05437d0e660e1a43edd51a023a2",
   "forceUpdate": false
 }
