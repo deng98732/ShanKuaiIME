@@ -2,6 +2,12 @@
 
 All notable changes to **ShanKuaiIME** are documented in this file.
 
+## [1.6.0] - 2026-12-24
+### Added
+- **自定义短语触发码**（`QuickPhrases`）：支持 `yx=hello@example.com` 语法，打字输入触发码直接在候选栏弹出对应邮箱/地址/短语，短语面板显示角标。
+- **大写金额与百分比计算器增强**（`CommandEngine`）：支持 `=1280rmb` / `=1280dx` 转为财务大写（`壹仟贰佰捌拾元整`），以及 `=200*85%` 折后价计算。
+- **精简文本编辑条**：工具栏新增「编辑」面板（行首 / ← 左移 / 右移 → / 行尾 / 全选 / 复制 / 剪切 / 粘贴 / 剪贴板历史），并将闲置工具栏改为可横向滚动，避免窄屏挤压。
+
 ## [1.5.1] - 2026-12-24
 ### Fixed
 - 修复空格键滑动移动光标后无法在光标处插入文字的问题：改用 `getExtractedText` + `finishComposingText` + `setSelection` 原子更新真实光标位置（按 Unicode 码点安全移动，不拆分 emoji），拖动前自动结束组合态。

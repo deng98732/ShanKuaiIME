@@ -48,6 +48,7 @@ class KeyboardController(
         fun onBackspace()
         fun onDeleteWordBackward() {}
         fun onMoveCursor(steps: Int) {}
+        fun onEditorEditAction(action: InputStateMachine.EditAction) {}
         fun onEnter()
         fun onHideKeyboard()
         fun onSwitchNextIme()
@@ -65,7 +66,12 @@ class KeyboardController(
     }
 
     private val timers = RepeatTimerController(scheduler)
-    private val state = InputStateMachine(engine, prefs, initialEnglish = prefs.isEnglishDefault)
+    private val state = InputStateMachine(
+        engine = engine,
+        freqStore = prefs,
+        initialEnglish = prefs.isEnglishDefault,
+        quickPhrasesProvider = { prefs.quickPhrasesRaw }
+    )
     private val popup = KeyPopupHelper(context)
     private val renderer = KeyboardViewRenderer(context, this)
     private val clipboardHistory = ClipboardHistory(maxItems = 5)
@@ -220,6 +226,7 @@ class KeyboardController(
                     InputStateMachine.Effect.FinishComposing -> listener.onFinishComposing()
                     InputStateMachine.Effect.DeleteBackward -> listener.onBackspace()
                     InputStateMachine.Effect.DeleteWordBackward -> listener.onDeleteWordBackward()
+                    is InputStateMachine.Effect.PerformEditAction -> listener.onEditorEditAction(effect.action)
                     InputStateMachine.Effect.Enter -> listener.onEnter()
                     InputStateMachine.Effect.HideKeyboard -> listener.onHideKeyboard()
                     InputStateMachine.Effect.SwitchNextIme -> listener.onSwitchNextIme()
@@ -446,6 +453,16 @@ class KeyboardController(
     }
 
     override fun getQuickPhrases(): List<String> = prefs.getQuickPhrases()
+
+    override fun getQuickPhraseEntries() = com.shankuai.ime.core.QuickPhrases.parseEntries(prefs.quickPhrasesRaw)
+
+    override fun onEditPanelClick() {
+        apply(state.onToggleEditPanel())
+    }
+
+    override fun onEditAction(action: InputStateMachine.EditAction) {
+        apply(state.onEditAction(action))
+    }
 
     override fun onOpenSettings() {
         val intent = Intent(context, MainActivity::class.java).apply {

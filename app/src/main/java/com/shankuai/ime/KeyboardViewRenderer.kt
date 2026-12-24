@@ -21,6 +21,7 @@ import com.shankuai.ime.core.BackspaceSwipePolicy
 import com.shankuai.ime.core.Candidate
 import com.shankuai.ime.core.ClipboardHistory
 import com.shankuai.ime.core.InputStateMachine
+import com.shankuai.ime.core.QuickPhrases
 import com.shankuai.ime.core.SpaceCursorPolicy
 
 /**
@@ -66,6 +67,9 @@ class KeyboardViewRenderer(
         fun onPhrasesClick()
         fun onPhraseItemClick(text: String)
         fun getQuickPhrases(): List<String>
+        fun getQuickPhraseEntries(): List<QuickPhrases.Entry>
+        fun onEditPanelClick()
+        fun onEditAction(action: InputStateMachine.EditAction)
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -192,17 +196,26 @@ class KeyboardViewRenderer(
             }
             row.addView(brand)
 
-            row.addView(makeToolChip("B", active = cfg.isBold, boldGlyph = true, cfg = cfg) {
+            val toolsScroll = HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            }
+            val toolsRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            toolsRow.addView(makeToolChip("B", active = cfg.isBold, boldGlyph = true, cfg = cfg) {
                 callbacks.onToggleBold()
             })
 
-            row.addView(
+            toolsRow.addView(
                 makeToolChip("☺", active = state.panelMode == InputStateMachine.PanelMode.EMOJI, cfg = cfg) {
                     callbacks.onToggleEmojiPanel()
                 }
             )
 
-            row.addView(
+            toolsRow.addView(
                 makeToolChip(
                     "粘贴",
                     active = state.panelMode == InputStateMachine.PanelMode.CLIPBOARD,
@@ -212,7 +225,7 @@ class KeyboardViewRenderer(
                 }
             )
 
-            row.addView(
+            toolsRow.addView(
                 makeToolChip(
                     "短语",
                     active = state.panelMode == InputStateMachine.PanelMode.PHRASES,
@@ -222,9 +235,18 @@ class KeyboardViewRenderer(
                 }
             )
 
-            row.addView(View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-            })
+            toolsRow.addView(
+                makeToolChip(
+                    "编辑",
+                    active = state.panelMode == InputStateMachine.PanelMode.EDIT,
+                    cfg = cfg
+                ) {
+                    callbacks.onEditPanelClick()
+                }
+            )
+
+            toolsScroll.addView(toolsRow)
+            row.addView(toolsScroll)
 
             row.addView(makeToolChip("⚙", active = false, cfg = cfg) {
                 callbacks.onOpenSettings()
@@ -261,6 +283,7 @@ class KeyboardViewRenderer(
             InputStateMachine.PanelMode.EMOJI -> buildEmojiPanel(state, cfg)
             InputStateMachine.PanelMode.CLIPBOARD -> buildClipboardPanel(cfg)
             InputStateMachine.PanelMode.PHRASES -> buildPhrasesPanel(cfg)
+            InputStateMachine.PanelMode.EDIT -> buildEditPanel(cfg)
         }
         container.addView(view)
     }
@@ -626,17 +649,11 @@ class KeyboardViewRenderer(
             )
         }
 
-        callbacks.getQuickPhrases().forEach { phrase ->
-            val tv = TextView(context).apply {
-                text = phrase
-                typeface = cfg.typeface
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                setTextColor(cfg.theme.keyText)
-                gravity = Gravity.CENTER
-                maxLines = 1
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(10), dp(12), dp(10), dp(12))
+        callbacks.getQuickPhraseEntries().forEach { entry ->
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(11), dp(10), dp(11))
                 background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
@@ -646,10 +663,35 @@ class KeyboardViewRenderer(
                 }
                 setOnClickListener {
                     callbacks.feedback()
-                    callbacks.onPhraseItemClick(phrase)
+                    callbacks.onPhraseItemClick(entry.text)
                 }
             }
-            grid.addView(tv)
+            if (!entry.code.isNullOrBlank()) {
+                card.addView(TextView(context).apply {
+                    text = entry.code
+                    typeface = cfg.boldTypeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    setTextColor(cfg.theme.accent)
+                    setPadding(dp(4), dp(1), dp(4), dp(1))
+                    background = roundedBg(cfg.theme.accentSoftBg, 5f)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = dp(6) }
+                })
+            }
+            card.addView(TextView(context).apply {
+                text = entry.text
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(cfg.theme.keyText)
+                gravity = if (entry.code.isNullOrBlank()) Gravity.CENTER else Gravity.START
+                maxLines = 1
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            grid.addView(card)
         }
         scroll.addView(grid)
         wrap.addView(scroll)
@@ -660,6 +702,57 @@ class KeyboardViewRenderer(
             })
             addView(makeActionKey("编辑短语", 2f, cfg) {
                 callbacks.onOpenSettings()
+            })
+            addView(makeBackspaceKey(1.2f, cfg))
+        })
+
+        return wrap
+    }
+
+    /** Compact tactile text-editing toolbar: select all, copy, cut, paste, home, end, arrow step. */
+    private fun buildEditPanel(cfg: RenderConfig): View {
+        val wrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(8), dp(6), dp(2))
+        }
+        val kh = dp(keyHeightDp(cfg.heightMode) + 4)
+
+        wrap.addView(makeKeyRow(kh) {
+            addView(makeActionKey("行首", 1f, cfg) {
+                callbacks.onEditAction(InputStateMachine.EditAction.LINE_START)
+            })
+            addView(makeActionKey("← 左移", 1f, cfg) {
+                callbacks.onSpaceCursorMove(-1)
+            })
+            addView(makeActionKey("右移 →", 1f, cfg) {
+                callbacks.onSpaceCursorMove(1)
+            })
+            addView(makeActionKey("行尾", 1f, cfg) {
+                callbacks.onEditAction(InputStateMachine.EditAction.LINE_END)
+            })
+        })
+
+        wrap.addView(makeKeyRow(kh) {
+            addView(makeActionKey("全选", 1f, cfg) {
+                callbacks.onEditAction(InputStateMachine.EditAction.SELECT_ALL)
+            })
+            addView(makeActionKey("复制", 1f, cfg) {
+                callbacks.onEditAction(InputStateMachine.EditAction.COPY)
+            })
+            addView(makeActionKey("剪切", 1f, cfg) {
+                callbacks.onEditAction(InputStateMachine.EditAction.CUT)
+            })
+            addView(makeActionKey("粘贴", 1f, cfg) {
+                callbacks.onEditAction(InputStateMachine.EditAction.PASTE)
+            })
+        })
+
+        wrap.addView(makeKeyRow(kh) {
+            addView(makeActionKey("返回", 1.8f, cfg, active = true) {
+                callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+            })
+            addView(makeActionKey("剪贴板历史", 2f, cfg) {
+                callbacks.onSetPanelMode(InputStateMachine.PanelMode.CLIPBOARD)
             })
             addView(makeBackspaceKey(1.2f, cfg))
         })

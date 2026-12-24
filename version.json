@@ -1,8 +1,8 @@
 {
-  "versionCode": 8,
-  "versionName": "1.5.1",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.5.1/ShanKuaiIME-v1.5.1-release.apk",
-  "changelog": "1. 修复空格键滑动移动光标后无法在光标处插入文字的问题（改用 setSelection + beginBatchEdit/endBatchEdit 原子定位）\n2. 拖动空格移动光标前自动结束当前组合态，避免新输入跳回末尾\n3. 按 Unicode 码点安全移动光标，支持 emoji 代理对不拆分",
-  "sha256": "601d49ece591f7adc22b14e315660363c974d0c4e1016e673d1857d81b7a02bd",
+  "versionCode": 9,
+  "versionName": "1.6.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.6.0/ShanKuaiIME-v1.6.0-release.apk",
+  "changelog": "1. 新增自定义短语触发码（设置页支持 yx=邮箱 / dz=地址，打字直接弹出候选）\n2. 计算器增强：支持 =1280rmb / =1280dx 转大写金额，支持 =200*85% 折后价计算\n3. 新增精简文本编辑条（行首/行尾/左右移/全选/复制/剪切/粘贴），工具栏支持横向滚动",
+  "sha256": "9d0778be99d68406ccd2b5f804edb13eb48081b78022953ce9957bda18ba2680",
   "forceUpdate": false
 }

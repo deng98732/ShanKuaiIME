@@ -133,6 +133,26 @@ class InputStateMachineTest {
     }
 
     @Test
+    fun customPhraseTriggerCode_appearsInCandidatesAndEditPanelToggles() {
+        val customSm = InputStateMachine(
+            engine = engine,
+            freqStore = store,
+            initialEnglish = false,
+            quickPhrasesProvider = { "yx=hello@example.com" }
+        )
+        customSm.onLetterTyped("y")
+        customSm.onLetterTyped("x")
+        assertTrue(customSm.currentCandidates.any { it.text == "hello@example.com" })
+
+        val open = customSm.onToggleEditPanel()
+        assertEquals(InputStateMachine.PanelMode.EDIT, customSm.panelMode)
+        assertEquals(InputStateMachine.RenderScope.ALL, open.render)
+
+        val act = customSm.onEditAction(InputStateMachine.EditAction.SELECT_ALL)
+        assertTrue(act.effects.contains(InputStateMachine.Effect.PerformEditAction(InputStateMachine.EditAction.SELECT_ALL)))
+    }
+
+    @Test
     fun spaceCursorMoveStarted_finishesComposingAndClearsRawPinyin() {
         "nihao".forEach { sm.onLetterTyped(it.toString()) }
         assertTrue(sm.hasComposing)

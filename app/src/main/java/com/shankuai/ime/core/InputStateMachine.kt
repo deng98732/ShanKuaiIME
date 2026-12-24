@@ -8,10 +8,12 @@ package com.shankuai.ime.core
 class InputStateMachine(
     private val engine: PinyinEngine,
     private val freqStore: WordFreqStore,
-    initialEnglish: Boolean = false
+    initialEnglish: Boolean = false,
+    private val quickPhrasesProvider: () -> String = { "" }
 ) {
-    enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES }
+    enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES, EDIT }
     enum class EmojiTab { EMOJI, KAOMOJI }
+    enum class EditAction { SELECT_ALL, COPY, CUT, PASTE, LINE_START, LINE_END }
 
     enum class RenderScope {
         NONE,
@@ -27,6 +29,7 @@ class InputStateMachine(
         object FinishComposing : Effect()
         object DeleteBackward : Effect()
         object DeleteWordBackward : Effect()
+        data class PerformEditAction(val action: EditAction) : Effect()
         object Enter : Effect()
         object HideKeyboard : Effect()
         object SwitchNextIme : Effect()
@@ -156,7 +159,9 @@ class InputStateMachine(
         } else {
             val qr = engine.query(raw, limit = 48)
             preedit = qr.preedit
-            val bonus = CommandEngine.bonusCandidatesForPinyin(raw)
+            val phraseHits = QuickPhrases.matchByCode(quickPhrasesProvider(), raw)
+                .mapIndexed { idx, txt -> Candidate(txt, raw.length, 980.0 - idx) }
+            val bonus = CommandEngine.bonusCandidatesForPinyin(raw) + phraseHits
             currentCandidates = if (bonus.isEmpty()) {
                 qr.candidates
             } else {
@@ -250,6 +255,16 @@ class InputStateMachine(
         panelMode = if (panelMode == PanelMode.PHRASES) PanelMode.ALPHA else PanelMode.PHRASES
         isCandidatesExpanded = false
         return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onToggleEditPanel(): Output {
+        panelMode = if (panelMode == PanelMode.EDIT) PanelMode.ALPHA else PanelMode.EDIT
+        isCandidatesExpanded = false
+        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onEditAction(action: EditAction): Output {
+        return Output(listOf(Effect.PerformEditAction(action)), RenderScope.NONE)
     }
 
     fun onSpace(): Output {

@@ -267,10 +267,10 @@ class MainActivity : Activity() {
 
         // Quick Phrases Editor Card
         val phraseCard = makeCard()
-        phraseCard.addView(sectionTitle("常用短语（每行一条）"))
+        phraseCard.addView(sectionTitle("常用短语（支持触发码：yx=邮箱）"))
         val phrasesInput = EditText(this).apply {
-            setText(QuickPhrases.serialize(prefs.getQuickPhrases()))
-            hint = "每行输入一条常用短语、邮箱或地址"
+            setText(QuickPhrases.serializeEntries(QuickPhrases.parseEntries(prefs.quickPhrasesRaw)))
+            hint = "每行一条，支持触发码：\nyx=hello@example.com\ndz=北京市朝阳区xx路"
             typeface = tf()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(ink)
@@ -328,11 +328,11 @@ class MainActivity : Activity() {
                 setColor(blue)
             }
             setOnClickListener {
-                val parsed = QuickPhrases.parse(phrasesInput.text?.toString())
-                val serialized = QuickPhrases.serialize(parsed)
+                val entries = QuickPhrases.parseEntries(phrasesInput.text?.toString())
+                val serialized = QuickPhrases.serializeEntries(entries)
                 prefs.quickPhrasesRaw = serialized
                 phrasesInput.setText(serialized)
-                Toast.makeText(this@MainActivity, "已保存 ${parsed.size} 条常用短语", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "已保存 ${entries.size} 条常用短语", Toast.LENGTH_SHORT).show()
             }
         })
         phraseCard.addView(phraseBtnRow)

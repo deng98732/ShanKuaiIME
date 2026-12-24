@@ -29,4 +29,20 @@ class QuickPhrasesTest {
         assertTrue(serialized.contains("\n"))
         assertEquals(list, QuickPhrases.parse(serialized))
     }
+
+    @Test
+    fun triggerCode_parsesMatchesAndSerializes() {
+        val raw = "yx=hello@example.com\ndz=北京市朝阳区\n普通短语\nYX=work@example.com"
+        val entries = QuickPhrases.parseEntries(raw)
+        assertEquals(4, entries.size)
+        assertEquals("yx", entries[0].code)
+        assertEquals("hello@example.com", entries[0].text)
+        assertEquals(null, entries[2].code)
+
+        val matched = QuickPhrases.matchByCode(raw, "yx")
+        assertEquals(listOf("hello@example.com", "work@example.com"), matched)
+
+        val roundTrip = QuickPhrases.serializeEntries(entries)
+        assertEquals(matched, QuickPhrases.matchByCode(roundTrip, "yx"))
+    }
 }

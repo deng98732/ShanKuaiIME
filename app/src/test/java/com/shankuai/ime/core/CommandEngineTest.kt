@@ -55,4 +55,23 @@ class CommandEngineTest {
         assertTrue(CommandEngine.isCommandPrefix("/rq"))
         assertFalse(CommandEngine.isCommandPrefix("nihao"))
     }
+
+    @Test
+    fun toRmbUppercase_handlesStandardFinancialRules() {
+        assertEquals("零元整", CommandEngine.toRmbUppercase(0.0))
+        assertEquals("壹仟贰佰捌拾元整", CommandEngine.toRmbUppercase(1280.0))
+        assertEquals("壹仟零伍元零角".replace("零角", "零陆分"), CommandEngine.toRmbUppercase(1005.06))
+        assertEquals("壹万元整", CommandEngine.toRmbUppercase(10000.0))
+        assertEquals("壹拾万零伍元伍角", CommandEngine.toRmbUppercase(100005.5))
+    }
+
+    @Test
+    fun evaluateCommand_supportsRmbAndPercent() {
+        val rmb = CommandEngine.evaluateCommand("=1280rmb")
+        assertEquals("壹仟贰佰捌拾元整", rmb.first().text)
+        assertEquals("1280", rmb[1].text)
+
+        val pct = CommandEngine.evaluateCommand("=200*85%")
+        assertEquals("170", pct.first().text)
+    }
 }

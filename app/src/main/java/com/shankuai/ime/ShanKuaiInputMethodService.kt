@@ -9,6 +9,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
 import com.shankuai.ime.core.BackspaceSwipePolicy
 import com.shankuai.ime.core.CursorMovePolicy
+import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.InputTypePolicy
 import com.shankuai.ime.core.PinyinEngine
 
@@ -179,6 +180,19 @@ class ShanKuaiInputMethodService : InputMethodService(), KeyboardController.List
         val count = kotlin.math.abs(steps).coerceAtMost(20)
         repeat(count) {
             sendDownUpKeyEvents(keyCode)
+        }
+    }
+
+    override fun onEditorEditAction(action: InputStateMachine.EditAction) {
+        val ic = currentInputConnection ?: return
+        ic.finishComposingText()
+        when (action) {
+            InputStateMachine.EditAction.SELECT_ALL -> ic.performContextMenuAction(android.R.id.selectAll)
+            InputStateMachine.EditAction.COPY -> ic.performContextMenuAction(android.R.id.copy)
+            InputStateMachine.EditAction.CUT -> ic.performContextMenuAction(android.R.id.cut)
+            InputStateMachine.EditAction.PASTE -> ic.performContextMenuAction(android.R.id.paste)
+            InputStateMachine.EditAction.LINE_START -> sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_HOME)
+            InputStateMachine.EditAction.LINE_END -> sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_END)
         }
     }
 

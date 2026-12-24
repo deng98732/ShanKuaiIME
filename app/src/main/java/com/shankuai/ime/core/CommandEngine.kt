@@ -1,5 +1,7 @@
 package com.shankuai.ime.core
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -9,13 +11,17 @@ import kotlin.math.abs
 
 /**
  * Pure Kotlin offline command & mini-calculator engine.
- * - `=...` evaluates arithmetic expressions (`+ - * / ( )`, decimals, precedence).
+ * - `=...` evaluates arithmetic expressions (`+ - * / % ( )`, decimals, precedence).
+ * - `=...rmb` / `=...dx` converts the evaluated amount into Chinese uppercase RMB (e.g. `壹仟贰佰捌拾元整`).
  * - `/rq`, `/sj`, `/xq`, `/ts`, `/uuid`, `/help` return instant utility candidates.
  * - `rq`, `sj`, `xq` also offer convenient secondary candidates while typing Chinese.
  */
 object CommandEngine {
 
     private val numFmt = DecimalFormat("0.######")
+    private val RMB_DIGITS = charArrayOf('零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖')
+    private val RMB_INT_UNITS = arrayOf("", "拾", "佰", "仟")
+    private val RMB_BIG_UNITS = arrayOf("", "万", "亿", "兆")
 
     fun isCommandPrefix(raw: String): Boolean {
         return raw.startsWith("=") || raw.startsWith("/")
@@ -24,13 +30,28 @@ object CommandEngine {
     fun evaluateCommand(raw: String, nowMs: Long = System.currentTimeMillis()): List<Candidate> {
         if (raw.isEmpty()) return emptyList()
         if (raw.startsWith("=")) {
-            val expr = raw.substring(1).trim()
-            val out = ArrayList<Candidate>(3)
-            if (expr.isNotEmpty()) {
-                val result = evalArithmetic(expr)
-                if (result != null && result.isFinite()) {
-                    val formatted = formatNumber(result)
-                    out.add(Candidate(formatted, raw.length, 2000.0))
+            val body = raw.substring(1).trim()
+            val out = ArrayList<Candidate>(4)
+            if (body.isNotEmpty()) {
+                val lower = body.lowercase(Locale.US)
+                val wantsRmb = lower.endsWith("rmb") || lower.endsWith("dx")
+                val expr = when {
+                    lower.endsWith("rmb") -> body.dropLast(3).trim()
+                    lower.endsWith("dx") -> body.dropLast(2).trim()
+                    else -> body
+                }
+                if (expr.isNotEmpty()) {
+                    val result = evalArithmetic(expr)
+                    if (result != null && result.isFinite()) {
+                        if (wantsRmb) {
+                            val rmb = toRmbUppercase(result)
+                            out.add(Candidate(rmb, raw.length, 2100.0))
+                            out.add(Candidate(formatNumber(result), raw.length, 2000.0))
+                        } else {
+                            val formatted = formatNumber(result)
+                            out.add(Candidate(formatted, raw.length, 2000.0))
+                        }
+                    }
                 }
             }
             out.add(Candidate(raw, raw.length, -10.0))
@@ -79,6 +100,90 @@ object CommandEngine {
         return emptyList()
     }
 
+    /** Converts a numeric amount to standard Chinese financial uppercase RMB string. */
+    fun toRmbUppercase(amount: Double): String {
+        val bd = BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP)
+        val negative = bd.signum() < 0
+        val absBd = bd.abs()
+        val centsTotal = absBd.movePointRight(2).longValueExact()
+        if (centsTotal == 0L) return "零元整"
+
+        val yuan = centsTotal / 100L
+        val jiao = ((centsTotal % 100L) / 10L).toInt()
+        val fen = (centsTotal % 10L).toInt()
+
+        val sb = StringBuilder()
+        if (negative) sb.append('负')
+
+        if (yuan > 0L) {
+            sb.append(convertIntegerToUpper(yuan))
+            sb.append('元')
+        }
+
+        when {
+            jiao == 0 && fen == 0 -> sb.append('整')
+            jiao > 0 && fen == 0 -> {
+                sb.append(RMB_DIGITS[jiao]).append('角')
+            }
+            jiao == 0 && fen > 0 -> {
+                if (yuan > 0L) sb.append('零')
+                sb.append(RMB_DIGITS[fen]).append('分')
+            }
+            else -> {
+                sb.append(RMB_DIGITS[jiao]).append('角')
+                sb.append(RMB_DIGITS[fen]).append('分')
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun convertIntegerToUpper(num: Long): String {
+        var n = num
+        val sections = ArrayList<Int>(4)
+        while (n > 0L) {
+            sections.add((n % 10000L).toInt())
+            n /= 10000L
+        }
+
+        val sb = StringBuilder()
+        var needZeroBetween = false
+        for (secIdx in sections.size - 1 downTo 0) {
+            val sec = sections[secIdx]
+            if (sec == 0) {
+                if (sb.isNotEmpty()) needZeroBetween = true
+                continue
+            }
+            if (needZeroBetween || (sb.isNotEmpty() && sec < 1000)) {
+                sb.append('零')
+            }
+            sb.append(convertSection(sec))
+            sb.append(RMB_BIG_UNITS.getOrElse(secIdx) { "" })
+            needZeroBetween = false
+        }
+        return sb.toString()
+    }
+
+    private fun convertSection(sec: Int): String {
+        val sb = StringBuilder()
+        var zeroPending = false
+        var divisor = 1000
+        for (unitIdx in 3 downTo 0) {
+            val digit = (sec / divisor) % 10
+            if (digit == 0) {
+                if (sb.isNotEmpty()) zeroPending = true
+            } else {
+                if (zeroPending) {
+                    sb.append('零')
+                    zeroPending = false
+                }
+                sb.append(RMB_DIGITS[digit])
+                sb.append(RMB_INT_UNITS[unitIdx])
+            }
+            divisor /= 10
+        }
+        return sb.toString()
+    }
+
     /** Convenience secondary candidates appended when typing `rq` / `sj` / `xq` in Chinese mode. */
     fun bonusCandidatesForPinyin(clean: String, nowMs: Long = System.currentTimeMillis()): List<Candidate> {
         val now = Date(nowMs)
@@ -123,7 +228,7 @@ object CommandEngine {
         }
     }
 
-    /** Safe recursive-descent arithmetic evaluator (`+ - * / ( )`, unary minus). */
+    /** Safe recursive-descent arithmetic evaluator (`+ - * / % ( )`, unary minus). */
     fun evalArithmetic(expr: String): Double? {
         val s = expr.replace("×", "*").replace("÷", "/").replace(" ", "")
         if (s.isEmpty()) return null
@@ -178,30 +283,37 @@ object CommandEngine {
                 pos++
                 return -parseFactor()
             }
+            var v: Double
             if (s[pos] == '(') {
                 pos++
-                val v = parseExpression()
+                v = parseExpression()
                 if (pos >= s.length || s[pos] != ')') {
                     throw IllegalArgumentException("missing )")
                 }
                 pos++
-                return v
-            }
-            val start = pos
-            var dotSeen = false
-            while (pos < s.length) {
-                val c = s[pos]
-                if (c in '0'..'9') {
-                    pos++
-                } else if (c == '.' && !dotSeen) {
-                    dotSeen = true
-                    pos++
-                } else {
-                    break
+            } else {
+                val start = pos
+                var dotSeen = false
+                while (pos < s.length) {
+                    val c = s[pos]
+                    if (c in '0'..'9') {
+                        pos++
+                    } else if (c == '.' && !dotSeen) {
+                        dotSeen = true
+                        pos++
+                    } else {
+                        break
+                    }
                 }
+                if (pos == start) throw IllegalArgumentException("expected number")
+                v = s.substring(start, pos).toDouble()
             }
-            if (pos == start) throw IllegalArgumentException("expected number")
-            return s.substring(start, pos).toDouble()
+            // Postfix percent operator: e.g. 199*85% -> 199*0.85
+            while (pos < s.length && s[pos] == '%') {
+                pos++
+                v /= 100.0
+            }
+            return v
         }
     }
 }
