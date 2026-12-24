@@ -1,8 +1,8 @@
 {
-  "versionCode": 6,
-  "versionName": "1.4.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.4.0/ShanKuaiIME-v1.4.0-release.apk",
-  "changelog": "1. 新增斜杠指令与内置计算器（数字键盘直接输 =128*64 即时算结果；支持 /rq /sj /xq /ts /uuid，中文直打 rq/sj/xq 也会提示日期时间）\n2. 新增空格键左右滑动移光标（精确逐字定位，长按切换输入法）\n3. 新增两套手账风主题：「晨间米纸」与「护眼松烟」",
-  "sha256": "b0b38d5b74085ba7bba4a68aad8e75d23129561bf14c03b2c1ac14ccc72a87c4",
+  "versionCode": 7,
+  "versionName": "1.5.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.5.0/ShanKuaiIME-v1.5.0-release.apk",
+  "changelog": "1. 词库大幅扩容至 200,000 条（合并 rime-ice 雾凇拼音 8105/base/ext，两字词增至 8.1 万、成语/四字词增至 5.3 万）\n2. 开启 APK 内 TSV 压缩，安装包体积依然轻量\n3. 预分配引擎索引容量并动态显示真实词条数量",
+  "sha256": "4e5543d8e78384203aa79c58cd14d790ec61c76d0ba77cb34eb0aba3d1672ab4",
   "forceUpdate": false
 }
