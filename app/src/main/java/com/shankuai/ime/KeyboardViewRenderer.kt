@@ -1,0 +1,1045 @@
+package com.shankuai.ime
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.shankuai.ime.core.BackspaceSwipePolicy
+import com.shankuai.ime.core.Candidate
+import com.shankuai.ime.core.ClipboardHistory
+import com.shankuai.ime.core.InputStateMachine
+import com.shankuai.ime.core.SpaceCursorPolicy
+
+/**
+ * Pure Android View renderer for the keyboard.
+ * All state transitions, timer management, and InputConnection effects live in
+ * [InputStateMachine] and [KeyboardController].
+ */
+class KeyboardViewRenderer(
+    private val context: Context,
+    private val callbacks: Callbacks
+) {
+    interface Callbacks {
+        fun onLetterDown(view: View, lower: String, display: String, hint: String)
+        fun onLetterUp(view: View, lower: String)
+        fun onLetterCancel(view: View, lower: String)
+        fun onLetterDetached(view: View, lower: String)
+        fun onBackspaceDown(view: View)
+        fun onBackspaceUp(view: View)
+        fun onBackspaceSwipeLeft(view: View)
+        fun onBackspaceDetached(view: View)
+        fun onSymbolTap(sym: String)
+        fun onSpaceTap()
+        fun onSpaceLongPress()
+        fun onSpaceCursorMove(steps: Int)
+        fun onEnterTap()
+        fun onShiftTap()
+        fun onToggleLanguage()
+        fun onToggleSymbolsLanguage()
+        fun onNextSymbolsPage(totalPages: Int)
+        fun onSetPanelMode(mode: InputStateMachine.PanelMode)
+        fun onToggleEmojiPanel()
+        fun onSetEmojiTab(tab: InputStateMachine.EmojiTab)
+        fun onCommitCandidate(cand: Candidate)
+        fun onCommitNextWord(word: String)
+        fun onCommitEmoji(text: String)
+        fun onToggleExpandCandidates()
+        fun onClearComposing()
+        fun onToggleBold()
+        fun onPasteClick()
+        fun onClipboardItemClick(text: String)
+        fun onClearClipboardHistory()
+        fun getClipboardItems(): List<String>
+        fun onPhrasesClick()
+        fun onPhraseItemClick(text: String)
+        fun getQuickPhrases(): List<String>
+        fun onOpenSettings()
+        fun onHideKeyboard()
+        fun feedback()
+    }
+
+    private val density = context.resources.displayMetrics.density
+
+    private fun dp(v: Float): Int = (v * density).toInt()
+    private fun dp(v: Int): Int = (v * density).toInt()
+
+    private fun keyHeightDp(heightMode: String): Int = when (heightMode) {
+        Prefs.HEIGHT_COMPACT -> 44
+        Prefs.HEIGHT_TALL -> 56
+        else -> 50
+    }
+
+    data class RenderConfig(
+        val theme: KeyboardTheme,
+        val typeface: Typeface,
+        val boldTypeface: Typeface,
+        val isBold: Boolean,
+        val heightMode: String,
+        val showHintDigits: Boolean
+    )
+
+    fun renderTopBar(
+        container: FrameLayout,
+        state: InputStateMachine,
+        cfg: RenderConfig
+    ) {
+        container.removeAllViews()
+        val hasComposing = state.hasComposing
+        val hasNextWords = !hasComposing && state.nextWordSuggestions.isNotEmpty()
+        val theme = cfg.theme
+
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(theme.barBg)
+        }
+
+        bar.addView(View(context).apply {
+            setBackgroundColor(theme.barDivider)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+        })
+
+        if (hasComposing) {
+            val pyRow = TextView(context).apply {
+                text = state.preedit
+                typeface = cfg.typeface
+                setTextColor(theme.accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setPadding(dp(12), dp(4), dp(12), 0)
+                maxLines = 1
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.START
+            }
+            bar.addView(pyRow)
+        }
+
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
+            setPadding(dp(6), dp(2), dp(6), dp(2))
+        }
+
+        if (hasComposing || hasNextWords) {
+            val hScroll = HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            }
+            val listRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            if (hasComposing) {
+                state.currentCandidates.forEachIndexed { idx, cand ->
+                    listRow.addView(makeCandidateView(cand.text, idx == 0, cfg) {
+                        callbacks.onCommitCandidate(cand)
+                    })
+                }
+            } else {
+                state.nextWordSuggestions.forEach { w ->
+                    listRow.addView(makeCandidateView(w, false, cfg) {
+                        callbacks.onCommitNextWord(w)
+                    })
+                }
+            }
+
+            hScroll.addView(listRow)
+            row.addView(hScroll)
+
+            if (hasComposing && state.currentCandidates.size > 4) {
+                row.addView(
+                    makeToolChip(
+                        if (state.isCandidatesExpanded) "⌃" else "⌄",
+                        active = state.isCandidatesExpanded,
+                        cfg = cfg
+                    ) { callbacks.onToggleExpandCandidates() }
+                )
+            } else {
+                row.addView(makeToolChip("✕", active = false, cfg = cfg) {
+                    callbacks.onClearComposing()
+                })
+            }
+        } else {
+            val brand = TextView(context).apply {
+                text = "山快"
+                typeface = cfg.typeface
+                setTextColor(theme.accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                background = roundedBg(theme.accentSoftBg, 10f)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(32)
+                ).apply { marginEnd = dp(6) }
+                setOnClickListener {
+                    callbacks.feedback()
+                    callbacks.onOpenSettings()
+                }
+            }
+            row.addView(brand)
+
+            row.addView(makeToolChip("B", active = cfg.isBold, boldGlyph = true, cfg = cfg) {
+                callbacks.onToggleBold()
+            })
+
+            row.addView(
+                makeToolChip("☺", active = state.panelMode == InputStateMachine.PanelMode.EMOJI, cfg = cfg) {
+                    callbacks.onToggleEmojiPanel()
+                }
+            )
+
+            row.addView(
+                makeToolChip(
+                    "粘贴",
+                    active = state.panelMode == InputStateMachine.PanelMode.CLIPBOARD,
+                    cfg = cfg
+                ) {
+                    callbacks.onPasteClick()
+                }
+            )
+
+            row.addView(
+                makeToolChip(
+                    "短语",
+                    active = state.panelMode == InputStateMachine.PanelMode.PHRASES,
+                    cfg = cfg
+                ) {
+                    callbacks.onPhrasesClick()
+                }
+            )
+
+            row.addView(View(context).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            })
+
+            row.addView(makeToolChip("⚙", active = false, cfg = cfg) {
+                callbacks.onOpenSettings()
+            })
+
+            row.addView(makeToolChip("⌄", active = false, cfg = cfg) {
+                callbacks.onHideKeyboard()
+            })
+        }
+
+        bar.addView(row)
+        bar.addView(View(context).apply {
+            setBackgroundColor(theme.barDivider)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+        })
+
+        container.addView(bar)
+    }
+
+    fun renderBody(
+        container: FrameLayout,
+        state: InputStateMachine,
+        cfg: RenderConfig
+    ) {
+        container.removeAllViews()
+        if (state.isCandidatesExpanded && state.hasComposing) {
+            container.addView(buildExpandedCandidates(state, cfg))
+            return
+        }
+        val view = when (state.panelMode) {
+            InputStateMachine.PanelMode.ALPHA -> buildAlphaKeyboard(state, cfg)
+            InputStateMachine.PanelMode.NUMPAD -> buildNumpadPanel(state, cfg)
+            InputStateMachine.PanelMode.SYMBOLS -> buildSymbolsPanel(state, cfg)
+            InputStateMachine.PanelMode.EMOJI -> buildEmojiPanel(state, cfg)
+            InputStateMachine.PanelMode.CLIPBOARD -> buildClipboardPanel(cfg)
+            InputStateMachine.PanelMode.PHRASES -> buildPhrasesPanel(cfg)
+        }
+        container.addView(view)
+    }
+
+    private fun buildExpandedCandidates(state: InputStateMachine, cfg: RenderConfig): View {
+        val kh = keyHeightDp(cfg.heightMode)
+        val totalH = dp(kh * 4 + 28)
+        val scroll = ScrollView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, totalH)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        val grid = GridLayout(context).apply {
+            columnCount = 4
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        state.currentCandidates.forEachIndexed { idx, cand ->
+            val tv = TextView(context).apply {
+                text = cand.text
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setTextColor(if (idx == 0) cfg.theme.accentText else cfg.theme.keyText)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(6), dp(10), dp(6), dp(10))
+                background = keycapDrawable(
+                    if (idx == 0) cfg.theme.accent else cfg.theme.keyBg,
+                    if (idx == 0) cfg.theme.accentLip else cfg.theme.keyLip,
+                    9f
+                )
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                }
+                setOnClickListener {
+                    callbacks.feedback()
+                    callbacks.onCommitCandidate(cand)
+                }
+            }
+            grid.addView(tv)
+        }
+        scroll.addView(grid)
+        return scroll
+    }
+
+    private fun buildAlphaKeyboard(state: InputStateMachine, cfg: RenderConfig): View {
+        val wrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(3), dp(6), dp(3), dp(2))
+        }
+
+        val kh = dp(keyHeightDp(cfg.heightMode))
+        val row1 = listOf("q" to "1", "w" to "2", "e" to "3", "r" to "4", "t" to "5", "y" to "6", "u" to "7", "i" to "8", "o" to "9", "p" to "0")
+        val row2 = listOf("a" to "@", "s" to "#", "d" to "$", "f" to "%", "g" to "&", "h" to "-", "j" to "+", "k" to "(", "l" to ")")
+        val row3 = listOf("z" to "*", "x" to "\"", "c" to "'", "v" to ":", "b" to ";", "n" to "!", "m" to "?")
+
+        wrap.addView(makeKeyRow(kh) {
+            row1.forEach { (ch, hint) -> addView(makeLetterKey(ch, hint, 1f, state, cfg)) }
+        })
+
+        wrap.addView(makeKeyRow(kh) {
+            setPadding(dp(16), 0, dp(16), 0)
+            row2.forEach { (ch, hint) -> addView(makeLetterKey(ch, hint, 1f, state, cfg)) }
+        })
+
+        wrap.addView(makeKeyRow(kh) {
+            val shiftLabel = when (state.shiftState) {
+                2 -> "⇪"
+                1 -> "⬆"
+                else -> "⇧"
+            }
+            addView(makeActionKey(shiftLabel, 1.45f, cfg, active = state.shiftState > 0) {
+                callbacks.onShiftTap()
+            })
+            row3.forEach { (ch, hint) -> addView(makeLetterKey(ch, hint, 1f, state, cfg)) }
+            addView(makeBackspaceKey(1.45f, cfg))
+        })
+
+        wrap.addView(makeKeyRow(kh + dp(2)) {
+            addView(makeActionKey("123", 1.35f, cfg) {
+                callbacks.onSetPanelMode(InputStateMachine.PanelMode.NUMPAD)
+            })
+            val comma = if (state.isEnglish) "," else "，"
+            addView(makeSymbolTapKey(comma, 0.9f, cfg))
+            addView(makeSpaceKey(3.2f, state, cfg))
+            val period = if (state.isEnglish) "." else "。"
+            addView(makeSymbolTapKey(period, 0.9f, cfg))
+            addView(makeActionKey(if (state.isEnglish) "英" else "中", 1.15f, cfg, active = !state.isEnglish) {
+                callbacks.onToggleLanguage()
+            })
+            addView(makeEnterKey(1.75f, state, cfg))
+        })
+
+        return wrap
+    }
+
+    /**
+     * Independent big-button 3x3 numeric keypad for phone numbers, OTP codes, and prices.
+     * Includes quick access to the full paged symbols panel (`符号`).
+     */
+    private fun buildNumpadPanel(state: InputStateMachine, cfg: RenderConfig): View {
+        val wrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(6), dp(4), dp(2))
+        }
+        val kh = dp(keyHeightDp(cfg.heightMode))
+
+        wrap.addView(makeKeyRow(kh) {
+            addView(makeSymbolTapKey("+", 0.9f, cfg))
+            addView(makeSymbolTapKey("1", 1.3f, cfg))
+            addView(makeSymbolTapKey("2", 1.3f, cfg))
+            addView(makeSymbolTapKey("3", 1.3f, cfg))
+            addView(makeBackspaceKey(1.1f, cfg))
+        })
+
+        wrap.addView(makeKeyRow(kh) {
+            addView(makeSymbolTapKey("-", 0.9f, cfg))
+            addView(makeSymbolTapKey("4", 1.3f, cfg))
+            addView(makeSymbolTapKey("5", 1.3f, cfg))
+            addView(makeSymbolTapKey("6", 1.3f, cfg))
+            addView(makeSymbolTapKey("*", 1.1f, cfg))
+        })
+
+        wrap.addView(makeKeyRow(kh) {
+            addView(makeSymbolTapKey("=", 0.9f, cfg))
+            addView(makeSymbolTapKey("7", 1.3f, cfg))
+            addView(makeSymbolTapKey("8", 1.3f, cfg))
+            addView(makeSymbolTapKey("9", 1.3f, cfg))
+            addView(makeSymbolTapKey("/", 1.1f, cfg))
+        })
+
+        wrap.addView(makeKeyRow(kh + dp(2)) {
+            addView(makeActionKey("ABC", 0.9f, cfg, active = true) {
+                callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+            })
+            addView(makeActionKey("符号", 1.3f, cfg) {
+                callbacks.onSetPanelMode(InputStateMachine.PanelMode.SYMBOLS)
+            })
+            addView(makeSymbolTapKey("0", 1.3f, cfg))
+            addView(makeSymbolTapKey(".", 1.1f, cfg))
+            addView(makeEnterKey(1.1f, state, cfg))
+        })
+        return wrap
+    }
+
+    /**
+     * Symbols panel with proper paging so ALL 50 symbols in [EmojiData.symbolsZh]
+     * and [EmojiData.symbolsEn] are accessible (previously 15 symbols were dropped).
+     */
+    private fun buildSymbolsPanel(state: InputStateMachine, cfg: RenderConfig): View {
+        val wrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(6), dp(4), dp(2))
+        }
+        val list = if (state.isEnglish) EmojiData.symbolsEn else EmojiData.symbolsZh
+        val pageSize = 30
+        val totalPages = ((list.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+        val safePage = state.symbolsPage.coerceIn(0, totalPages - 1)
+        val pageItems = list.drop(safePage * pageSize).take(pageSize)
+        val kh = dp(keyHeightDp(cfg.heightMode))
+
+        val rows = pageItems.chunked(10)
+        for (rowIdx in 0 until 3) {
+            val r = rows.getOrNull(rowIdx).orEmpty()
+            wrap.addView(makeKeyRow(kh) {
+                r.forEach { sym ->
+                    addView(makeSymbolTapKey(sym, 1f, cfg))
+                }
+                if (r.size < 10) {
+                    repeat(10 - r.size) {
+                        addView(View(context).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                        })
+                    }
+                }
+            })
+        }
+
+        wrap.addView(makeKeyRow(kh) {
+            addView(makeActionKey("返回", 1.4f, cfg, active = true) {
+                callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+            })
+            addView(makeActionKey("${safePage + 1}/$totalPages", 1.5f, cfg) {
+                callbacks.onNextSymbolsPage(totalPages)
+            })
+            addView(makeActionKey("空格", 2.2f, cfg) {
+                callbacks.onSpaceTap()
+            })
+            addView(makeActionKey(if (state.isEnglish) "英符" else "中符", 1.4f, cfg) {
+                callbacks.onToggleSymbolsLanguage()
+            })
+            addView(makeBackspaceKey(1.4f, cfg))
+        })
+        return wrap
+    }
+
+    private fun buildEmojiPanel(state: InputStateMachine, cfg: RenderConfig): View {
+        val wrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(2))
+        }
+        val kh = keyHeightDp(cfg.heightMode)
+        val gridH = dp(kh * 3 + 12)
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, gridH)
+        }
+        val isEmoji = state.emojiTab == InputStateMachine.EmojiTab.EMOJI
+        val grid = GridLayout(context).apply {
+            columnCount = if (isEmoji) 8 else 3
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val items = if (isEmoji) EmojiData.emojis else EmojiData.kaomoji
+        items.forEach { item ->
+            val tv = TextView(context).apply {
+                text = item
+                if (!isEmoji) typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isEmoji) 22f else 13f)
+                setTextColor(cfg.theme.keyText)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(2), dp(8), dp(2), dp(8))
+                background = roundedBg(if (isEmoji) 0x00000000 else cfg.theme.keyBg, 8f)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                setOnClickListener {
+                    callbacks.feedback()
+                    callbacks.onCommitEmoji(item)
+                }
+            }
+            grid.addView(tv)
+        }
+        scroll.addView(grid)
+        wrap.addView(scroll)
+
+        wrap.addView(makeKeyRow(dp(kh)) {
+            addView(makeActionKey("返回", 1.5f, cfg, active = true) {
+                callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+            })
+            addView(makeActionKey("Emoji", 2f, cfg, active = isEmoji) {
+                callbacks.onSetEmojiTab(InputStateMachine.EmojiTab.EMOJI)
+            })
+            addView(makeActionKey("颜文字", 2f, cfg, active = !isEmoji) {
+                callbacks.onSetEmojiTab(InputStateMachine.EmojiTab.KAOMOJI)
+            })
+            addView(makeBackspaceKey(1.5f, cfg))
+        })
+
+        return wrap
+    }
+
+    private fun buildClipboardPanel(cfg: RenderConfig): View {
+        val wrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(2))
+        }
+        val kh = keyHeightDp(cfg.heightMode)
+        val listH = dp(kh * 3 + 12)
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listH)
+        }
+        val listCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val items = callbacks.getClipboardItems()
+        if (items.isEmpty()) {
+            listCol.addView(TextView(context).apply {
+                text = "暂无剪贴板记录\n复制文字后会自动出现在这里（最多保留 5 条）"
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(cfg.theme.mutedText)
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(36), dp(16), dp(36))
+            })
+        } else {
+            items.forEachIndexed { idx, clipText ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) }
+                    setOnClickListener {
+                        callbacks.feedback()
+                        callbacks.onClipboardItemClick(clipText)
+                    }
+                }
+                row.addView(TextView(context).apply {
+                    text = "${idx + 1}"
+                    typeface = cfg.boldTypeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(cfg.theme.accent)
+                    gravity = Gravity.CENTER
+                    background = roundedBg(cfg.theme.accentSoftBg, 6f)
+                    layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+                        marginEnd = dp(10)
+                    }
+                })
+                row.addView(TextView(context).apply {
+                    text = ClipboardHistory.preview(clipText, maxLen = 48)
+                    typeface = cfg.typeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTextColor(cfg.theme.keyText)
+                    maxLines = 1
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                listCol.addView(row)
+            }
+        }
+        scroll.addView(listCol)
+        wrap.addView(scroll)
+
+        wrap.addView(makeKeyRow(dp(kh)) {
+            addView(makeActionKey("返回", 2f, cfg, active = true) {
+                callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+            })
+            addView(makeActionKey("清空历史", 2f, cfg) {
+                callbacks.onClearClipboardHistory()
+            })
+            addView(makeBackspaceKey(1.2f, cfg))
+        })
+
+        return wrap
+    }
+
+    private fun buildPhrasesPanel(cfg: RenderConfig): View {
+        val wrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(2))
+        }
+        val kh = keyHeightDp(cfg.heightMode)
+        val gridH = dp(kh * 3 + 12)
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, gridH)
+        }
+        val grid = GridLayout(context).apply {
+            columnCount = 2
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        callbacks.getQuickPhrases().forEach { phrase ->
+            val tv = TextView(context).apply {
+                text = phrase
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTextColor(cfg.theme.keyText)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(10), dp(12), dp(10), dp(12))
+                background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                }
+                setOnClickListener {
+                    callbacks.feedback()
+                    callbacks.onPhraseItemClick(phrase)
+                }
+            }
+            grid.addView(tv)
+        }
+        scroll.addView(grid)
+        wrap.addView(scroll)
+
+        wrap.addView(makeKeyRow(dp(kh)) {
+            addView(makeActionKey("返回", 2f, cfg, active = true) {
+                callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+            })
+            addView(makeActionKey("编辑短语", 2f, cfg) {
+                callbacks.onOpenSettings()
+            })
+            addView(makeBackspaceKey(1.2f, cfg))
+        })
+
+        return wrap
+    }
+
+    private fun makeCandidateView(
+        text: String,
+        isFirst: Boolean,
+        cfg: RenderConfig,
+        onClick: () -> Unit
+    ): TextView {
+        return TextView(context).apply {
+            this.text = text
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isFirst) 19f else 18f)
+            setTextColor(if (isFirst) cfg.theme.accentText else cfg.theme.candidateText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            background = if (isFirst) roundedBg(cfg.theme.accent, 10f) else roundedBg(0x00000000, 10f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            ).apply { marginEnd = dp(4) }
+            setOnClickListener {
+                callbacks.feedback()
+                onClick()
+            }
+        }
+    }
+
+    private fun makeToolChip(
+        label: String,
+        active: Boolean,
+        boldGlyph: Boolean = false,
+        cfg: RenderConfig,
+        onClick: () -> Unit
+    ): TextView {
+        return TextView(context).apply {
+            text = label
+            typeface = if (boldGlyph) cfg.boldTypeface else cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length >= 2) 13f else 16f)
+            setTextColor(if (active) cfg.theme.accentText else cfg.theme.keyText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            minWidth = dp(38)
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+            background = roundedBg(if (active) cfg.theme.accent else cfg.theme.keyFuncBg, 10f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(32)
+            ).apply { marginEnd = dp(5) }
+            setOnClickListener {
+                callbacks.feedback()
+                onClick()
+            }
+        }
+    }
+
+    private fun makeKeyRow(heightPx: Int, fill: LinearLayout.() -> Unit): LinearLayout {
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                heightPx
+            ).apply { bottomMargin = dp(5) }
+            fill()
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun makeLetterKey(
+        lower: String,
+        hint: String,
+        weight: Float,
+        state: InputStateMachine,
+        cfg: RenderConfig
+    ): View {
+        val display = if (state.shiftState > 0) lower.uppercase() else lower
+        val container = FrameLayout(context).apply {
+            background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
+            }
+        }
+        container.addView(TextView(context).apply {
+            text = display
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            setTextColor(cfg.theme.keyText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        })
+
+        if (cfg.showHintDigits) {
+            container.addView(TextView(context).apply {
+                text = hint
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                setTextColor(cfg.theme.keyHintText)
+                includeFontPadding = false
+                setPadding(0, dp(2), dp(4), 0)
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.END
+                )
+            })
+        }
+
+        container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                callbacks.onLetterDetached(v, lower)
+            }
+        })
+
+        container.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.background = keycapDrawable(cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
+                    callbacks.onLetterDown(v, lower, display, hint)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                    callbacks.onLetterUp(v, lower)
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                    callbacks.onLetterCancel(v, lower)
+                    true
+                }
+                else -> false
+            }
+        }
+        return container
+    }
+
+    private fun makeSymbolTapKey(sym: String, weight: Float, cfg: RenderConfig): View {
+        return TextView(context).apply {
+            text = sym
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+            setTextColor(cfg.theme.keyText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
+            }
+            setOnClickListener {
+                callbacks.feedback()
+                callbacks.onSymbolTap(sym)
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun makeSpaceKey(weight: Float, state: InputStateMachine, cfg: RenderConfig): View {
+        val label = if (state.isEnglish) {
+            if (cfg.isBold) "English · Bold" else "English"
+        } else {
+            if (cfg.isBold) "山快 · 粗体" else "山快"
+        }
+        val tv = TextView(context).apply {
+            text = label
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(cfg.theme.mutedText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
+            }
+        }
+
+        val cursorPolicy = SpaceCursorPolicy()
+        var downX = 0f
+        var lastX = 0f
+        var longPressFired = false
+        val longPressRunnable = Runnable {
+            if (!cursorPolicy.isDragging && tv.isAttachedToWindow) {
+                longPressFired = true
+                callbacks.feedback()
+                callbacks.onSpaceLongPress()
+            }
+        }
+
+        tv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                v.removeCallbacks(longPressRunnable)
+                cursorPolicy.reset()
+            }
+        })
+
+        tv.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x
+                    lastX = ev.x
+                    longPressFired = false
+                    cursorPolicy.reset()
+                    v.background = keycapDrawable(cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
+                    v.postDelayed(longPressRunnable, 450L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val steps = cursorPolicy.onMove(
+                        totalDeltaX = ev.x - downX,
+                        incrementalDeltaX = ev.x - lastX,
+                        density = density
+                    )
+                    lastX = ev.x
+                    if (cursorPolicy.isDragging) {
+                        v.removeCallbacks(longPressRunnable)
+                        tv.text = "← 移动光标 →"
+                        if (steps != 0) {
+                            callbacks.onSpaceCursorMove(steps)
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    v.removeCallbacks(longPressRunnable)
+                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                    tv.text = label
+                    if (!cursorPolicy.isDragging && !longPressFired) {
+                        callbacks.feedback()
+                        callbacks.onSpaceTap()
+                    }
+                    cursorPolicy.reset()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    v.removeCallbacks(longPressRunnable)
+                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                    tv.text = label
+                    cursorPolicy.reset()
+                    true
+                }
+                else -> false
+            }
+        }
+        return tv
+    }
+
+    private fun makeEnterKey(weight: Float, state: InputStateMachine, cfg: RenderConfig): View {
+        return TextView(context).apply {
+            text = state.enterLabel
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(cfg.theme.accentText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = keycapDrawable(cfg.theme.accent, cfg.theme.accentLip, 8f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
+            }
+            setOnClickListener {
+                callbacks.feedback()
+                callbacks.onEnterTap()
+            }
+        }
+    }
+
+    private fun makeActionKey(
+        label: String,
+        weight: Float,
+        cfg: RenderConfig,
+        active: Boolean = false,
+        onClick: () -> Unit
+    ): View {
+        return TextView(context).apply {
+            text = label
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length >= 2) 14f else 18f)
+            setTextColor(if (active) cfg.theme.accentText else cfg.theme.keyText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = keycapDrawable(
+                if (active) cfg.theme.accent else cfg.theme.keyFuncBg,
+                if (active) cfg.theme.accentLip else cfg.theme.keyFuncLip,
+                8f
+            )
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
+            }
+            setOnClickListener {
+                callbacks.feedback()
+                onClick()
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun makeBackspaceKey(weight: Float, cfg: RenderConfig): View {
+        val tv = TextView(context).apply {
+            text = "⌫"
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+            setTextColor(cfg.theme.keyText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = keycapDrawable(cfg.theme.keyFuncBg, cfg.theme.keyFuncLip, 8f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
+            }
+        }
+
+        // CRITICAL FIX: Always stop repeat-delete if this key view is detached from window!
+        tv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                callbacks.onBackspaceDetached(v)
+            }
+        })
+
+        var downX = 0f
+        var swipeTriggered = false
+        tv.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x
+                    swipeTriggered = false
+                    v.background = keycapDrawable(cfg.theme.keyFuncPressed, cfg.theme.keyFuncLip, 8f)
+                    callbacks.onBackspaceDown(v)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!swipeTriggered && BackspaceSwipePolicy.isLeftSwipeTriggered(ev.x - downX, density)) {
+                        swipeTriggered = true
+                        v.background = keycapDrawable(cfg.theme.accentSoftBg, cfg.theme.accentLip, 8f)
+                        callbacks.onBackspaceSwipeLeft(v)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    swipeTriggered = false
+                    v.background = keycapDrawable(cfg.theme.keyFuncBg, cfg.theme.keyFuncLip, 8f)
+                    callbacks.onBackspaceUp(v)
+                    true
+                }
+                else -> false
+            }
+        }
+        return tv
+    }
+
+    private fun roundedBg(color: Int, radiusDp: Float): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(color)
+        }
+    }
+
+    private fun keycapDrawable(faceColor: Int, lipColor: Int, radiusDp: Float): LayerDrawable {
+        val lip = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(lipColor)
+        }
+        val face = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(faceColor)
+        }
+        return LayerDrawable(arrayOf(lip, face)).apply {
+            setLayerInset(1, 0, 0, 0, dp(2))
+        }
+    }
+}

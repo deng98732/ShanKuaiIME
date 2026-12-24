@@ -1,0 +1,77 @@
+﻿param(
+    [Parameter(Mandatory = $false)]
+    [string]$VersionName = "",
+    [Parameter(Mandatory = $false)]
+    [string]$Changelog = "常规优化与问题修复",
+    [Parameter(Mandatory = $false)]
+    [switch]$SkipBump
+)
+
+$ErrorActionPreference = "Stop"
+$buildFile = "app\build.gradle.kts"
+$content = Get-Content $buildFile -Raw
+
+if (-not $SkipBump) {
+    if ($content -match "versionCode = (\d+)") {
+        $oldCode = [int]$matches[1]
+        $newCode = $oldCode + 1
+        $content = $content -replace "versionCode = $oldCode", "versionCode = $newCode"
+    } else {
+        throw "Could not find versionCode in $buildFile"
+    }
+
+    if ($VersionName -ne "") {
+        $content = $content -replace 'versionName = "[^"]+"', "versionName = `"$VersionName`""
+    } elseif ($content -match 'versionName = "(\d+)\.(\d+)\.(\d+)"') {
+        $maj = [int]$matches[1]
+        $min = [int]$matches[2]
+        $pat = [int]$matches[3] + 1
+        $VersionName = "$maj.$min.$pat"
+        $content = $content -replace 'versionName = "[^"]+"', "versionName = `"$VersionName`""
+    } else {
+        throw "Could not parse versionName in $buildFile"
+    }
+
+    Set-Content -Path $buildFile -Value $content -Encoding UTF8 -NoNewline
+    Write-Host "Bumped version to v$VersionName (code $newCode)"
+} else {
+    if ($content -match "versionCode = (\d+)") { $newCode = [int]$matches[1] }
+    if ($content -match 'versionName = "([^"]+)"') { $VersionName = $matches[1] }
+    Write-Host "Building current version v$VersionName (code $newCode)"
+}
+
+$gradle = Get-ChildItem -Path "$env:USERPROFILE\.gradle\wrapper\dists" -Recurse -Filter "gradle.bat" |
+    Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+if (-not $gradle) { throw "Gradle binary not found in wrapper cache." }
+
+& $gradle testDebugUnitTest assembleRelease --offline --console=plain
+if ($LASTEXITCODE -ne 0) { throw "Gradle build/test failed." }
+
+$apkSrc = "app\build\outputs\apk\release\app-release.apk"
+if (-not (Test-Path $apkSrc)) { throw "Signed release APK not found at $apkSrc" }
+
+$apkDest = "ShanKuaiIME-v$VersionName-release.apk"
+Copy-Item -Path $apkSrc -Destination $apkDest -Force
+$sha = (Get-FileHash -Path $apkDest -Algorithm SHA256).Hash.ToLowerInvariant()
+
+$updateCfg = Get-Content "app\src\main\java\com\shankuai\ime\updater\UpdateConfig.kt" -Raw
+$repoBase = "https://github.com/YOUR_GITHUB_USER/YOUR_REPO"
+if ($updateCfg -match 'const val VERSION_JSON_URL\s*=\s*"https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/') {
+    $repoBase = "https://github.com/$($matches[1])/$($matches[2])"
+}
+
+$jsonObj = [ordered]@{
+    versionCode = $newCode
+    versionName = $VersionName
+    downloadUrl = "$repoBase/releases/download/v$VersionName/$apkDest"
+    changelog   = $Changelog
+    sha256      = $sha
+    forceUpdate = $false
+}
+$jsonObj | ConvertTo-Json | Set-Content -Path "version.json" -Encoding UTF8
+
+Write-Host ""
+Write-Host "Release ready!"
+Write-Host "  APK    : $apkDest"
+Write-Host "  SHA256 : $sha"
+Write-Host "  Next   : Upload $apkDest to GitHub Releases tag v$VersionName and commit version.json"

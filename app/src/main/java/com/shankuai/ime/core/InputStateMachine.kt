@@ -1,0 +1,448 @@
+package com.shankuai.ime.core
+
+/**
+ * Pure Kotlin state machine for keyboard input logic.
+ * Emits explicit [Effect] commands and [RenderScope] hints so the UI layer
+ * stays dumb and only re-renders what actually changed.
+ */
+class InputStateMachine(
+    private val engine: PinyinEngine,
+    private val freqStore: WordFreqStore,
+    initialEnglish: Boolean = false
+) {
+    enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES }
+    enum class EmojiTab { EMOJI, KAOMOJI }
+
+    enum class RenderScope {
+        NONE,
+        TOP_BAR,
+        BODY,
+        ALL
+    }
+
+    sealed class Effect {
+        data class CommitText(val text: String) : Effect()
+        data class SetComposing(val text: String) : Effect()
+        object CancelComposing : Effect()
+        object FinishComposing : Effect()
+        object DeleteBackward : Effect()
+        object DeleteWordBackward : Effect()
+        object Enter : Effect()
+        object HideKeyboard : Effect()
+        object SwitchNextIme : Effect()
+        object CancelTimers : Effect()
+    }
+
+    data class Output(
+        val effects: List<Effect> = emptyList(),
+        val render: RenderScope = RenderScope.NONE
+    )
+
+    var panelMode: PanelMode = PanelMode.ALPHA
+        private set
+    var emojiTab: EmojiTab = EmojiTab.EMOJI
+        private set
+    var symbolsPage: Int = 0
+        private set
+    var isEnglish: Boolean = initialEnglish
+        private set
+    var shiftState: Int = 0 // 0=lower, 1=shift, 2=caps lock
+        private set
+    var isCandidatesExpanded: Boolean = false
+        private set
+    var isPasswordField: Boolean = false
+        private set
+    var enterLabel: String = "换行"
+        private set
+    var preedit: String = ""
+        private set
+    var currentCandidates: List<Candidate> = emptyList()
+        private set
+    var nextWordSuggestions: List<String> = emptyList()
+        private set
+
+    private val rawPinyin = StringBuilder()
+    private var lastShiftTapMs: Long = 0L
+    // Guards against stale onUpdateSelection(-1, -1) fired asynchronously by commitText()
+    // right before the editor processes the follow-up setComposingText() during partial commit.
+    private var awaitingComposingAck: Boolean = false
+
+    val rawPinyinString: String
+        get() = rawPinyin.toString()
+
+    val hasComposing: Boolean
+        get() = rawPinyin.isNotEmpty()
+
+    fun onStartInput(spec: InputTypePolicy.Spec, defaultEnglish: Boolean): Output {
+        val effects = mutableListOf<Effect>(Effect.CancelTimers)
+        if (rawPinyin.isNotEmpty()) {
+            effects += Effect.FinishComposing
+        }
+        clearState()
+        isPasswordField = spec.isPassword
+        enterLabel = spec.enterLabel
+        isEnglish = if (spec.preferEnglish) true else defaultEnglish
+        panelMode = if (spec.preferSymbols) PanelMode.NUMPAD else PanelMode.ALPHA
+        symbolsPage = 0
+        shiftState = 0
+        return Output(effects, RenderScope.ALL)
+    }
+
+    fun onFinishInput(): Output {
+        val effects = mutableListOf<Effect>(Effect.CancelTimers)
+        if (rawPinyin.isNotEmpty()) {
+            effects += Effect.FinishComposing
+        }
+        clearState()
+        return Output(effects, RenderScope.NONE)
+    }
+
+    /** Called when editor cursor moves outside composing range. */
+    fun onSelectionChanged(newCandidatesStart: Int, newCandidatesEnd: Int): Output {
+        if (rawPinyin.isEmpty()) {
+            awaitingComposingAck = false
+            return Output()
+        }
+        if (newCandidatesStart >= 0 && newCandidatesEnd >= 0) {
+            // Editor acknowledged our active composing range.
+            awaitingComposingAck = false
+            return Output()
+        }
+        if (awaitingComposingAck) {
+            // Ignore the transient (-1, -1) caused by our own commitText()/setComposingText()
+            // during partial candidate commit so rawPinyin stays intact.
+            awaitingComposingAck = false
+            return Output()
+        }
+        clearState()
+        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onDictionaryReady(): Output {
+        if (rawPinyin.isEmpty()) return Output()
+        val qr = engine.query(rawPinyin.toString(), limit = 48)
+        preedit = qr.preedit
+        currentCandidates = qr.candidates
+        val scope = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR
+        return Output(listOf(Effect.SetComposing(preedit)), scope)
+    }
+
+    fun onLetterTyped(lower: String): Output {
+        if (isEnglish || isPasswordField) {
+            val out = if (shiftState > 0) lower.uppercase() else lower
+            val effects = listOf<Effect>(Effect.CommitText(out))
+            return if (shiftState == 1) {
+                shiftState = 0
+                Output(effects, RenderScope.BODY)
+            } else {
+                Output(effects, RenderScope.NONE)
+            }
+        }
+        if (shiftState > 0 && rawPinyin.isEmpty()) {
+            val effects = listOf<Effect>(Effect.CommitText(lower.uppercase()))
+            return if (shiftState == 1) {
+                shiftState = 0
+                Output(effects, RenderScope.BODY)
+            } else {
+                Output(effects, RenderScope.NONE)
+            }
+        }
+        nextWordSuggestions = emptyList()
+        rawPinyin.append(lower)
+        val raw = rawPinyin.toString()
+        if (CommandEngine.isCommandPrefix(raw)) {
+            preedit = raw
+            currentCandidates = CommandEngine.evaluateCommand(raw)
+        } else {
+            val qr = engine.query(raw, limit = 48)
+            preedit = qr.preedit
+            val bonus = CommandEngine.bonusCandidatesForPinyin(raw)
+            currentCandidates = if (bonus.isEmpty()) {
+                qr.candidates
+            } else {
+                (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(48)
+            }
+        }
+        awaitingComposingAck = true
+        val scope = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR
+        return Output(listOf(Effect.SetComposing(preedit)), scope)
+    }
+
+    fun onLongPressHint(hint: String): Output {
+        val effects = mutableListOf<Effect>()
+        var render = RenderScope.NONE
+        if (rawPinyin.isNotEmpty()) {
+            effects += Effect.CommitText(rawPinyin.toString())
+            clearState()
+            render = RenderScope.TOP_BAR
+        }
+        effects += Effect.CommitText(hint)
+        return Output(effects, render)
+    }
+
+    fun onBackspaceStep(): Output {
+        if (rawPinyin.isNotEmpty()) {
+            rawPinyin.deleteCharAt(rawPinyin.length - 1)
+            if (rawPinyin.isEmpty()) {
+                val wasExpanded = isCandidatesExpanded
+                isCandidatesExpanded = false
+                preedit = ""
+                currentCandidates = emptyList()
+                // Important: only update TOP_BAR when not expanded so we NEVER destroy
+                // the Backspace View mid-gesture while a finger is still holding it!
+                return Output(
+                    effects = listOf(Effect.CancelComposing),
+                    render = if (wasExpanded) RenderScope.ALL else RenderScope.TOP_BAR
+                )
+            } else {
+                val raw = rawPinyin.toString()
+                if (CommandEngine.isCommandPrefix(raw)) {
+                    preedit = raw
+                    currentCandidates = CommandEngine.evaluateCommand(raw)
+                } else {
+                    val qr = engine.query(raw, limit = 48)
+                    preedit = qr.preedit
+                    val bonus = CommandEngine.bonusCandidatesForPinyin(raw)
+                    currentCandidates = if (bonus.isEmpty()) {
+                        qr.candidates
+                    } else {
+                        (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(48)
+                    }
+                }
+                awaitingComposingAck = true
+                val scope = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR
+                return Output(listOf(Effect.SetComposing(preedit)), scope)
+            }
+        } else {
+            val hadNext = nextWordSuggestions.isNotEmpty()
+            nextWordSuggestions = emptyList()
+            return Output(
+                effects = listOf(Effect.DeleteBackward),
+                render = if (hadNext) RenderScope.TOP_BAR else RenderScope.NONE
+            )
+        }
+    }
+
+    fun onBackspaceSwipeLeft(): Output {
+        if (rawPinyin.isNotEmpty()) {
+            val wasExpanded = isCandidatesExpanded
+            clearState()
+            return Output(
+                effects = listOf(Effect.CancelTimers, Effect.CancelComposing),
+                render = if (wasExpanded) RenderScope.ALL else RenderScope.TOP_BAR
+            )
+        }
+        val hadNext = nextWordSuggestions.isNotEmpty()
+        nextWordSuggestions = emptyList()
+        return Output(
+            effects = listOf(Effect.CancelTimers, Effect.DeleteWordBackward),
+            render = if (hadNext) RenderScope.TOP_BAR else RenderScope.NONE
+        )
+    }
+
+    fun onSpaceCursorMoveStarted(): Output {
+        if (rawPinyin.isEmpty()) return Output()
+        clearState()
+        return Output(listOf(Effect.CancelTimers, Effect.FinishComposing), RenderScope.TOP_BAR)
+    }
+
+    fun onTogglePhrasesPanel(): Output {
+        panelMode = if (panelMode == PanelMode.PHRASES) PanelMode.ALPHA else PanelMode.PHRASES
+        isCandidatesExpanded = false
+        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onSpace(): Output {
+        return if (rawPinyin.isNotEmpty()) {
+            commitTopCandidate()
+        } else {
+            Output(listOf(Effect.CommitText(" ")), RenderScope.NONE)
+        }
+    }
+
+    fun onSymbolTyped(symbol: String): Output {
+        // Live calculator & slash command mode:
+        // - Start composing on "=" or "/" when idle (unless password field)
+        // - Keep appending digits/operators when already composing a command
+        if (!isPasswordField) {
+            if (rawPinyin.isEmpty() && (symbol == "=" || symbol == "/")) {
+                nextWordSuggestions = emptyList()
+                rawPinyin.append(symbol)
+                val raw = rawPinyin.toString()
+                preedit = raw
+                currentCandidates = CommandEngine.evaluateCommand(raw)
+                awaitingComposingAck = true
+                return Output(listOf(Effect.SetComposing(raw)), RenderScope.TOP_BAR)
+            }
+            if (CommandEngine.isCommandPrefix(rawPinyin.toString())) {
+                rawPinyin.append(symbol)
+                val raw = rawPinyin.toString()
+                preedit = raw
+                currentCandidates = CommandEngine.evaluateCommand(raw)
+                awaitingComposingAck = true
+                return Output(listOf(Effect.SetComposing(raw)), RenderScope.TOP_BAR)
+            }
+        }
+        val effects = mutableListOf<Effect>()
+        var render = RenderScope.NONE
+        if (rawPinyin.isNotEmpty()) {
+            val top = commitTopCandidate()
+            effects += top.effects
+            render = top.render
+        }
+        effects += Effect.CommitText(symbol)
+        return Output(effects, render)
+    }
+
+    fun onEnter(): Output {
+        return if (rawPinyin.isNotEmpty()) {
+            val raw = rawPinyin.toString()
+            clearState()
+            Output(listOf(Effect.CommitText(raw)), RenderScope.ALL)
+        } else {
+            Output(listOf(Effect.Enter), RenderScope.NONE)
+        }
+    }
+
+    fun onCommitCandidate(cand: Candidate): Output {
+        if (!isPasswordField) {
+            freqStore.boostWord(cand.text)
+        }
+        // Consume matched prefix letters from rawPinyin (skipping apostrophes)
+        var need = cand.consumedLen
+        var idx = 0
+        while (idx < rawPinyin.length && need > 0) {
+            if (rawPinyin[idx] != '\'') need--
+            idx++
+        }
+        while (idx < rawPinyin.length && rawPinyin[idx] == '\'') idx++
+        rawPinyin.delete(0, idx)
+
+        val effects = mutableListOf<Effect>(Effect.CommitText(cand.text))
+        return if (rawPinyin.isEmpty()) {
+            val wasExpanded = isCandidatesExpanded
+            isCandidatesExpanded = false
+            preedit = ""
+            currentCandidates = emptyList()
+            nextWordSuggestions = if (isPasswordField) emptyList() else engine.getNextWordSuggestions(cand.text)
+            Output(effects, if (wasExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
+        } else {
+            val qr = engine.query(rawPinyin.toString(), limit = 48)
+            preedit = qr.preedit
+            currentCandidates = qr.candidates
+            awaitingComposingAck = true
+            effects += Effect.SetComposing(preedit)
+            Output(effects, if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
+        }
+    }
+
+    fun onCommitNextWord(word: String): Output {
+        if (!isPasswordField) {
+            freqStore.boostWord(word)
+        }
+        nextWordSuggestions = if (isPasswordField) emptyList() else engine.getNextWordSuggestions(word)
+        return Output(listOf(Effect.CommitText(word)), RenderScope.TOP_BAR)
+    }
+
+    fun onClearComposing(): Output {
+        if (rawPinyin.isEmpty()) return Output()
+        val wasExpanded = isCandidatesExpanded
+        clearState()
+        return Output(
+            effects = listOf(Effect.CancelComposing),
+            render = if (wasExpanded) RenderScope.ALL else RenderScope.TOP_BAR
+        )
+    }
+
+    fun onToggleExpandCandidates(): Output {
+        if (rawPinyin.isEmpty()) return Output()
+        isCandidatesExpanded = !isCandidatesExpanded
+        return Output(render = RenderScope.ALL)
+    }
+
+    fun onShiftTap(nowMs: Long): Output {
+        shiftState = if (shiftState == 1 && nowMs - lastShiftTapMs < 360L) {
+            2
+        } else if (shiftState > 0) {
+            0
+        } else {
+            1
+        }
+        lastShiftTapMs = nowMs
+        return Output(render = RenderScope.BODY)
+    }
+
+    fun onToggleLanguage(): Output {
+        val effects = mutableListOf<Effect>()
+        if (rawPinyin.isNotEmpty()) {
+            effects += Effect.CommitText(rawPinyin.toString())
+            clearState()
+        }
+        isEnglish = !isEnglish
+        shiftState = 0
+        return Output(effects, RenderScope.ALL)
+    }
+
+    fun onToggleSymbolsLanguage(): Output {
+        isEnglish = !isEnglish
+        symbolsPage = 0
+        return Output(render = RenderScope.BODY)
+    }
+
+    fun onNextSymbolsPage(totalPages: Int): Output {
+        symbolsPage = if (totalPages <= 1) 0 else (symbolsPage + 1) % totalPages
+        return Output(render = RenderScope.BODY)
+    }
+
+    fun onSetPanelMode(mode: PanelMode): Output {
+        if (panelMode == mode && !isCandidatesExpanded) return Output()
+        panelMode = mode
+        isCandidatesExpanded = false
+        symbolsPage = 0
+        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onToggleEmojiPanel(): Output {
+        panelMode = if (panelMode == PanelMode.EMOJI) PanelMode.ALPHA else PanelMode.EMOJI
+        isCandidatesExpanded = false
+        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onToggleClipboardPanel(): Output {
+        panelMode = if (panelMode == PanelMode.CLIPBOARD) PanelMode.ALPHA else PanelMode.CLIPBOARD
+        isCandidatesExpanded = false
+        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onSetEmojiTab(tab: EmojiTab): Output {
+        if (emojiTab == tab) return Output()
+        emojiTab = tab
+        return Output(render = RenderScope.BODY)
+    }
+
+    fun onCommitEmojiOrKaomoji(text: String): Output {
+        return Output(listOf(Effect.CommitText(text)), RenderScope.NONE)
+    }
+
+    private fun commitTopCandidate(): Output {
+        val top = currentCandidates.firstOrNull()
+        return if (top != null) {
+            onCommitCandidate(top)
+        } else if (rawPinyin.isNotEmpty()) {
+            val raw = rawPinyin.toString()
+            clearState()
+            Output(listOf(Effect.CommitText(raw)), RenderScope.ALL)
+        } else {
+            Output()
+        }
+    }
+
+    private fun clearState() {
+        rawPinyin.setLength(0)
+        preedit = ""
+        currentCandidates = emptyList()
+        nextWordSuggestions = emptyList()
+        isCandidatesExpanded = false
+        awaitingComposingAck = false
+    }
+}

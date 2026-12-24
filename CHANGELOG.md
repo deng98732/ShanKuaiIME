@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to **ShanKuaiIME** are documented in this file.
+
+## [1.5.1] - 2026-12-24
+### Fixed
+- 修复空格键滑动移动光标后无法在光标处插入文字的问题：改用 `getExtractedText` + `finishComposingText` + `setSelection` 原子更新真实光标位置（按 Unicode 码点安全移动，不拆分 emoji），拖动前自动结束组合态。
+
+## [1.5.0] - 2026-12-24
+### Added
+- 词库扩容至 **200,000 条**（基于 `rime-ice` `8105` / `base` / `ext` 清洗合并：单字 8,757 / 两字 81,087 / 三字 51,454 / 四字 52,826 / 5–7 字 5,876）。
+- 开启 APK 内 TSV 压缩，安装包体积仅增加约 0.8 MB（7.35 MB → 8.17 MB）。
+- 预分配 `PinyinEngine` 哈希索引容量，并在设置页动态展示真实词条数量。
+
+## [1.4.0] - 2026-12-24
+### Added
+- 斜杠指令与内置微型计算器（`CommandEngine`）：数字键盘直接输 `=128*64` 实时计算；支持 `/rq`、`/sj`、`/xq`、`/ts`、`/uuid`，中文直打 `rq`/`sj`/`xq` 也会提示日期时间。
+- 空格键左右滑动移光标（`SpaceCursorPolicy`），长按保留切换输入法。
+- 新增两套手账风主题：「晨间米纸」与「护眼松烟」。
+
+## [1.3.0] - 2026-12-24
+### Added
+- 常用短语快捷输入（`QuickPhrases`）：工具栏「短语」面板一键上屏，设置页可自定义编辑与恢复默认。
+- 独立大按键数字九宫格（点 `123` 或数字/电话输入框自动打开），保留 `符号` 完整翻页入口。
+- 左滑退格键清空整段拼音 / 智能删除整词（`BackspaceSwipePolicy`）。
+
+## [1.2.1] - 2026-12-24
+### Fixed
+- 修复只选部分汉字后删除剩余拼音会误删已确认文字的问题（新增 `awaitingComposingAck` 防抖 + `beginBatchEdit`/`endBatchEdit` 原子提交 + 删空拼音后自动暂停连删）。
+
+## [1.2.0] - 2026-12-24
+### Added
+- 剪贴板历史面板（`ClipboardHistory`）：工具栏点「粘贴」可选最近 5 条记录，自动去重置顶、一键清空，密码框跳过记录。
+
+## [1.1.0] - 2026-12-24
+### Added
+- 固定正式签名（`.jks`）与 GitHub Releases 应用内检查更新模块（`UpdateChecker` / `AppUpdater` / `ApkFileProvider`）。
+- 自动化发版脚本 `scripts/release.ps1` 与 `version.json` 清单。
+
+## [1.0.1] - 2026-12-22
+### Fixed
+- 修复删除最后一个拼音字母重建键盘导致退格连删定时器泄漏成死循环（“自动快速撤销/类似闪退”）的根本 Bug。
+- 模块化拆出 `com.shankuai.ime.core`（`PinyinEngine`、`InputStateMachine`、`RepeatTimerController`、`InputTypePolicy`、`WordFreqStore`）。
+- 修复 `PinyinEngine` 音节切分 DP 评分与 `jianpinMap`/`prefixCharMap` Top-K 截断 Bug。
+- 修复 `KeyPopupHelper.update()` 未捕获异常风险、符号面板堆叠与漏字、`onCancelComposing` 误上屏等问题。
+- 补齐 `onWindowHidden`、`onDestroy`、`onUpdateSelection` 与 emoji 码点级删除。
+
+## [1.0.0] - 2026-12-22
+### Added
+- 初始版本：内置山快手写体（常规/粗体）、5.3 万离线拼音词库、浅/深主题、Emoji/颜文字/符号面板、设置页与试打体验区。

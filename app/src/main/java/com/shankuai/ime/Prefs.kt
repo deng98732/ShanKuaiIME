@@ -1,0 +1,89 @@
+package com.shankuai.ime
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.shankuai.ime.core.WordFreqStore
+
+class Prefs(context: Context) : WordFreqStore {
+    private val sp: SharedPreferences =
+        context.applicationContext.getSharedPreferences("shankuai_ime_prefs", Context.MODE_PRIVATE)
+    private val userFreqSp: SharedPreferences =
+        context.applicationContext.getSharedPreferences("shankuai_user_freq", Context.MODE_PRIVATE)
+
+    var isBold: Boolean
+        get() = sp.getBoolean(KEY_BOLD, false)
+        set(value) = sp.edit().putBoolean(KEY_BOLD, value).apply()
+
+    var themeMode: String
+        get() = sp.getString(KEY_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
+        set(value) = sp.edit().putString(KEY_THEME, value).apply()
+
+    var heightMode: String
+        get() = sp.getString(KEY_HEIGHT, HEIGHT_NORMAL) ?: HEIGHT_NORMAL
+        set(value) = sp.edit().putString(KEY_HEIGHT, value).apply()
+
+    var vibrate: Boolean
+        get() = sp.getBoolean(KEY_VIBRATE, true)
+        set(value) = sp.edit().putBoolean(KEY_VIBRATE, value).apply()
+
+    var sound: Boolean
+        get() = sp.getBoolean(KEY_SOUND, false)
+        set(value) = sp.edit().putBoolean(KEY_SOUND, value).apply()
+
+    var showHintDigits: Boolean
+        get() = sp.getBoolean(KEY_HINTS, true)
+        set(value) = sp.edit().putBoolean(KEY_HINTS, value).apply()
+
+    var isEnglishDefault: Boolean
+        get() = sp.getBoolean(KEY_EN_DEFAULT, false)
+        set(value) = sp.edit().putBoolean(KEY_EN_DEFAULT, value).apply()
+
+    var quickPhrasesRaw: String
+        get() = sp.getString(KEY_QUICK_PHRASES, null) ?: com.shankuai.ime.core.QuickPhrases.serialize(
+            com.shankuai.ime.core.QuickPhrases.DEFAULTS
+        )
+        set(value) = sp.edit().putString(KEY_QUICK_PHRASES, value).apply()
+
+    var dictEntryCount: Int
+        get() = sp.getInt(KEY_DICT_COUNT, DEFAULT_DICT_COUNT)
+        set(value) = sp.edit().putInt(KEY_DICT_COUNT, value).apply()
+
+    fun getQuickPhrases(): List<String> = com.shankuai.ime.core.QuickPhrases.parse(quickPhrasesRaw)
+
+    override fun boostWord(word: String) {
+        if (word.isEmpty() || word.length > 8) return
+        val cur = userFreqSp.getInt(word, 0)
+        userFreqSp.edit().putInt(word, (cur + 1).coerceAtMost(500)).apply()
+    }
+
+    override fun getUserBoost(word: String): Int = userFreqSp.getInt(word, 0)
+
+    override fun clearUserFreq() {
+        userFreqSp.edit().clear().apply()
+    }
+
+    override fun userWordCount(): Int = userFreqSp.all.size
+
+    companion object {
+        const val KEY_BOLD = "font_bold"
+        const val KEY_THEME = "theme_mode"
+        const val KEY_HEIGHT = "height_mode"
+        const val KEY_VIBRATE = "vibrate"
+        const val KEY_SOUND = "sound"
+        const val KEY_HINTS = "show_hints"
+        const val KEY_EN_DEFAULT = "en_default"
+        const val KEY_QUICK_PHRASES = "quick_phrases"
+        const val KEY_DICT_COUNT = "dict_entry_count"
+        const val DEFAULT_DICT_COUNT = 200_000
+
+        const val THEME_SYSTEM = "system"
+        const val THEME_LIGHT = "light"
+        const val THEME_DARK = "dark"
+        const val THEME_PAPER = "paper"
+        const val THEME_SAGE = "sage"
+
+        const val HEIGHT_COMPACT = "compact"
+        const val HEIGHT_NORMAL = "normal"
+        const val HEIGHT_TALL = "tall"
+    }
+}

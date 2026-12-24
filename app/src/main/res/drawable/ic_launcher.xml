@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Crisp tldraw-blue rounded tile -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M24,8 L84,8 C92.84,8 100,15.16 100,24 L100,84 C100,92.84 92.84,100 84,100 L24,100 C15.16,100 8,92.84 8,84 L8,24 C8,15.16 15.16,8 24,8 Z" />
+    <!-- Subtle white inner doodle frame -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22,28 C22,23.58 25.58,20 30,20 L78,20 C82.42,20 86,23.58 86,28 L86,70 C86,74.42 82.42,78 78,78 L30,78 C25.58,78 22,74.42 22,70 Z" />
+    <!-- Bottom keycap lip -->
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M22,72 L86,72 L86,78 C86,82.42 82.42,86 78,86 L30,86 C25.58,86 22,82.42 22,78 Z" />
+    <!-- Playful hand-drawn "山" glyph strokes -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2563EB"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,32 L54,64 M36,44 L36,64 Q54,65 72,62 L72,43" />
+    <!-- Little corner sparkle dot -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M74,31 A3.5,3.5 0 1,0 74,38 A3.5,3.5 0 1,0 74,31 Z" />
+</vector>

@@ -1,0 +1,20 @@
+# Gradle & Build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+
+# Android Release Signing (NEVER commit these to GitHub/Gitee!)
+keystore/
+*.jks
+*.keystore
+keystore.properties
+
+# Local IDE, OS & APK scratch copies
+.idea/
+*.iml
+*.apk
+Thumbs.db
+.DS_Store
+

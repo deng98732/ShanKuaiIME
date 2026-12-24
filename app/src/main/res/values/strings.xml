@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">山快输入法</string>
+    <string name="ime_name">山快输入法</string>
+    <string name="subtype_zh_cn">山快 · 简体中文</string>
+    <string name="subtype_en_us">山快 · English</string>
+</resources>
