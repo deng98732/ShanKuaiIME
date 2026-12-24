@@ -1,0 +1,2 @@
+# ShanKuaiIME
+Simple
