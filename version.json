@@ -1,8 +1,8 @@
 {
-  "versionCode": 5,
-  "versionName": "1.3.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.3.0/ShanKuaiIME-v1.3.0-release.apk",
-  "changelog": "1. 新增常用短语面板（工具栏「短语」一键上屏，设置页可自定义邮箱/地址/常用语）\n2. 新增独立数字九宫格（点 123 或数字/电话框自动打开大按键数字键盘，支持一键切符号页）\n3. 新增左滑退格键清空整段拼音 / 快速删除整词",
-  "sha256": "3c89fad337889ee00ec7850e383c73e6bbb6eec8f0c7b628537a88bee1a8ee34",
+  "versionCode": 6,
+  "versionName": "1.4.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.4.0/ShanKuaiIME-v1.4.0-release.apk",
+  "changelog": "1. 新增斜杠指令与内置计算器（数字键盘直接输 =128*64 即时算结果；支持 /rq /sj /xq /ts /uuid，中文直打 rq/sj/xq 也会提示日期时间）\n2. 新增空格键左右滑动移光标（精确逐字定位，长按切换输入法）\n3. 新增两套手账风主题：「晨间米纸」与「护眼松烟」",
+  "sha256": "b0b38d5b74085ba7bba4a68aad8e75d23129561bf14c03b2c1ac14ccc72a87c4",
   "forceUpdate": false
 }
