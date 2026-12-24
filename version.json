@@ -1,8 +1,8 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.1.0/ShanKuaiIME-v1.1.0-release.apk",
-  "changelog": "1. 修复退格连删死循环问题\n2. 修复拼音切分与简拼索引\n3. 新增固定签名与 GitHub 检查更新",
-  "sha256": "605bc7d3979ff447c194b9f29309fccae318563d5aa844c711f772d349a039e6",
+  "versionCode": 3,
+  "versionName": "1.2.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.2.0/ShanKuaiIME-v1.2.0-release.apk",
+  "changelog": "1. 新增剪贴板历史面板（工具栏点「粘贴」可选最近 5 条记录）\n2. 支持去重排序与一键清空历史\n3. 密码输入框下自动跳过剪贴板记录",
+  "sha256": "d175666572c4df3986f9ac48dfbeba7ae12f0cfdf3140d6a31e4ae7b10e9a750",
   "forceUpdate": false
 }
