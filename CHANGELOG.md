@@ -2,6 +2,10 @@
 
 All notable changes to **ShanKuaiIME** are documented in this file.
 
+## [1.6.1] - 2026-12-24
+### Changed
+- 剪贴板历史上限由 5 条扩充至 **25 条**。
+
 ## [1.6.0] - 2026-12-24
 ### Added
 - **自定义短语触发码**（`QuickPhrases`）：支持 `yx=hello@example.com` 语法，打字输入触发码直接在候选栏弹出对应邮箱/地址/短语，短语面板显示角标。

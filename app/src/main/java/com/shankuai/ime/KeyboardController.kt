@@ -74,7 +74,7 @@ class KeyboardController(
     )
     private val popup = KeyPopupHelper(context)
     private val renderer = KeyboardViewRenderer(context, this)
-    private val clipboardHistory = ClipboardHistory(maxItems = 5)
+    private val clipboardHistory = ClipboardHistory(maxItems = 25)
     private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         captureCurrentClip()

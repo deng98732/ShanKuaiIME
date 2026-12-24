@@ -7,6 +7,18 @@ import org.junit.Test
 class ClipboardHistoryTest {
 
     @Test
+    fun record_defaultCapacityHoldsAtLeastTwentyFiveItems() {
+        val history = ClipboardHistory()
+        for (i in 1..30) {
+            history.record("item-$i")
+        }
+        val items = history.items()
+        assertEquals(25, items.size)
+        assertEquals("item-30", items.first())
+        assertEquals("item-6", items.last())
+    }
+
+    @Test
     fun record_keepsNewestFirstAndCapsAtFive() {
         val history = ClipboardHistory(maxItems = 5)
         history.record("one")

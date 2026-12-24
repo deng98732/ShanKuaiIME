@@ -568,7 +568,7 @@ class KeyboardViewRenderer(
         val items = callbacks.getClipboardItems()
         if (items.isEmpty()) {
             listCol.addView(TextView(context).apply {
-                text = "暂无剪贴板记录\n复制文字后会自动出现在这里（最多保留 5 条）"
+                text = "暂无剪贴板记录\n复制文字后会自动出现在这里（最多保留 25 条）"
                 typeface = cfg.typeface
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(cfg.theme.mutedText)

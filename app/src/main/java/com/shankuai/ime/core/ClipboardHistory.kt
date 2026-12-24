@@ -4,7 +4,7 @@ package com.shankuai.ime.core
  * Pure Kotlin in-memory ring buffer storing the most recent copied clipboard texts.
  * Independent of Android ClipboardManager so it can be unit tested on the JVM.
  */
-class ClipboardHistory(private val maxItems: Int = 5, private val maxTextLength: Int = 2000) {
+class ClipboardHistory(private val maxItems: Int = 25, private val maxTextLength: Int = 2000) {
 
     private val entries = ArrayDeque<String>()
 
