@@ -1,8 +1,8 @@
 {
-  "versionCode": 4,
-  "versionName": "1.2.1",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.2.1/ShanKuaiIME-v1.2.1-release.apk",
-  "changelog": "1. 修复只选部分汉字后删除剩余拼音会误删已确认文字的问题\n2. 组合提交与设置拼音改为原子批处理（beginBatchEdit/endBatchEdit）\n3. 长按退格删空剩余拼音后自动暂停连删，避免误删已上屏文字",
-  "sha256": "1ae98dabedc608499a54ab8dc2811a3e0ff732b1af118477c223d459cf994002",
+  "versionCode": 5,
+  "versionName": "1.3.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.3.0/ShanKuaiIME-v1.3.0-release.apk",
+  "changelog": "1. 新增常用短语面板（工具栏「短语」一键上屏，设置页可自定义邮箱/地址/常用语）\n2. 新增独立数字九宫格（点 123 或数字/电话框自动打开大按键数字键盘，支持一键切符号页）\n3. 新增左滑退格键清空整段拼音 / 快速删除整词",
+  "sha256": "3c89fad337889ee00ec7850e383c73e6bbb6eec8f0c7b628537a88bee1a8ee34",
   "forceUpdate": false
 }
