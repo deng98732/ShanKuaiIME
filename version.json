@@ -1,0 +1,8 @@
+{
+  "versionCode": 2,
+  "versionName": "1.1.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.1.0/ShanKuaiIME-v1.1.0-release.apk",
+  "changelog": "1. 修复退格连删死循环问题\n2. 修复拼音切分与简拼索引\n3. 新增固定签名与 GitHub 检查更新",
+  "sha256": "605bc7d3979ff447c194b9f29309fccae318563d5aa844c711f772d349a039e6",
+  "forceUpdate": false
+}
