@@ -79,7 +79,9 @@ class InputStateMachine(
     fun onStartInput(spec: InputTypePolicy.Spec, defaultEnglish: Boolean): Output {
         val effects = mutableListOf<Effect>(Effect.CancelTimers)
         if (rawPinyin.isNotEmpty()) {
-            effects += Effect.FinishComposing
+            // Cancel composing instead of finishComposingText() so formatted preedit
+            // like "yao'bao'men" is NEVER dumped as literal text into the editor.
+            effects += Effect.CancelComposing
         }
         clearState()
         isPasswordField = spec.isPassword
@@ -94,7 +96,7 @@ class InputStateMachine(
     fun onFinishInput(): Output {
         val effects = mutableListOf<Effect>(Effect.CancelTimers)
         if (rawPinyin.isNotEmpty()) {
-            effects += Effect.FinishComposing
+            effects += Effect.CancelComposing
         }
         clearState()
         return Output(effects, RenderScope.NONE)
@@ -248,7 +250,9 @@ class InputStateMachine(
     fun onSpaceCursorMoveStarted(): Output {
         if (rawPinyin.isEmpty()) return Output()
         clearState()
-        return Output(listOf(Effect.CancelTimers, Effect.FinishComposing), RenderScope.TOP_BAR)
+        // Cancel composing so apostrophe-separated preedit ("yao'bao'men") is cleanly removed
+        // instead of being committed verbatim into the text box before cursor movement.
+        return Output(listOf(Effect.CancelTimers, Effect.CancelComposing), RenderScope.TOP_BAR)
     }
 
     fun onTogglePhrasesPanel(): Output {

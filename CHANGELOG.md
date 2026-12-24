@@ -2,6 +2,10 @@
 
 All notable changes to **ShanKuaiIME** are documented in this file.
 
+## [1.6.2] - 2026-12-24
+### Fixed
+- 修复拖动空格移动光标、切换输入框或关闭键盘时，`FinishComposing` 会把带分隔符的预览拼音（如 `yao'bao'men`）直接提交进输入框的 Bug；统一改为 `CancelComposing` 干净清除组合态。
+
 ## [1.6.1] - 2026-12-24
 ### Changed
 - 剪贴板历史上限由 5 条扩充至 **25 条**。

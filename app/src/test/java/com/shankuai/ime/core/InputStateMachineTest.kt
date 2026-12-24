@@ -153,13 +153,15 @@ class InputStateMachineTest {
     }
 
     @Test
-    fun spaceCursorMoveStarted_finishesComposingAndClearsRawPinyin() {
-        "nihao".forEach { sm.onLetterTyped(it.toString()) }
+    fun spaceCursorMoveStarted_cancelsComposingAndNeverCommitsPreeditApostrophes() {
+        "yaobaomen".forEach { sm.onLetterTyped(it.toString()) }
         assertTrue(sm.hasComposing)
+        assertTrue(sm.preedit.contains("'"))
 
         val out = sm.onSpaceCursorMoveStarted()
         assertFalse(sm.hasComposing)
-        assertTrue(out.effects.contains(InputStateMachine.Effect.FinishComposing))
+        assertTrue(out.effects.contains(InputStateMachine.Effect.CancelComposing))
+        assertFalse(out.effects.contains(InputStateMachine.Effect.FinishComposing))
         assertEquals(InputStateMachine.RenderScope.TOP_BAR, out.render)
     }
 

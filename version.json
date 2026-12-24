@@ -1,8 +1,8 @@
 {
-  "versionCode": 11,
-  "versionName": "1.7.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.7.0/ShanKuaiIME-v1.7.0-release.apk",
-  "changelog": "新增统一陶土珊瑚橙像素吉祥物与 Q 弹压扁/弹跳交互；优化顶栏功能区排版；剪贴板支持置顶固定与单条删除；同步更新应用图标",
-  "sha256": "99f63641b3ed464e240938d1fb9309e7cd75f05437d0e660e1a43edd51a023a2",
+  "versionCode": 12,
+  "versionName": "1.6.2",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.6.2/ShanKuaiIME-v1.6.2-release.apk",
+  "changelog": "修复拖动空格移动光标、切换输入框或收起键盘时，带分隔符的预览拼音（如 yao'bao'men）被误提交进输入框的问题",
+  "sha256": "d0a8d5569e6b4403473cde092fd30c919f1a9e43be2074c26bd820dc428c0445",
   "forceUpdate": false
 }

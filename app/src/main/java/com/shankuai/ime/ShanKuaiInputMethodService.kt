@@ -161,21 +161,14 @@ class ShanKuaiInputMethodService : InputMethodService(), KeyboardController.List
             if (extracted != null && text != null) {
                 val cur = if (extracted.selectionEnd >= 0) extracted.selectionEnd else text.length
                 val target = CursorMovePolicy.moveByCodePoints(text, cur, steps)
-                // Always finish composing and explicitly update selection so the very next
-                // commitText / setComposingText inserts cleanly at the exact new cursor position.
-                ic.beginBatchEdit()
-                try {
-                    ic.finishComposingText()
-                    ic.setSelection(target, target)
-                } finally {
-                    ic.endBatchEdit()
-                }
+                // Composing is already cancelled by KeyboardController before onMoveCursor()
+                // so never call finishComposingText() here (which would commit "yao'bao'men").
+                ic.setSelection(target, target)
                 return
             }
         } catch (_: Throwable) {
         }
         // Fallback for terminals / editors that don't expose ExtractedText
-        ic.finishComposingText()
         val keyCode = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         val count = kotlin.math.abs(steps).coerceAtMost(20)
         repeat(count) {
@@ -185,7 +178,6 @@ class ShanKuaiInputMethodService : InputMethodService(), KeyboardController.List
 
     override fun onEditorEditAction(action: InputStateMachine.EditAction) {
         val ic = currentInputConnection ?: return
-        ic.finishComposingText()
         when (action) {
             InputStateMachine.EditAction.SELECT_ALL -> ic.performContextMenuAction(android.R.id.selectAll)
             InputStateMachine.EditAction.COPY -> ic.performContextMenuAction(android.R.id.copy)
