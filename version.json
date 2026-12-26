@@ -1,8 +1,8 @@
 {
-  "versionCode": 20,
-  "versionName": "2.1.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.1.0/ShanKuaiIME-v2.1.0-release.apk",
-  "changelog": "上线《山快登顶》Phase 1（设置页顶部新增「登顶」标签）：致敬《Celeste》暖灯山脚 16-bit 像素星空/落雪/木屋/弹簧云；支持土狼时间、跳跃缓冲、二段跳与冲刺残影；12 颗隐藏草莓收集 + 登顶像素对话框结算；平时聊天每 10 字自动掉落 1 滴墨滴",
-  "sha256": "685b8c19825de952eae9e001fa6d2b6f85faef132bbdb2a5f8c67f6380ee0c40",
+  "versionCode": 21,
+  "versionName": "2.2.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.2.0/ShanKuaiIME-v2.2.0-release.apk",
+  "changelog": "上线《山快登顶》Phase 2：新增紫色拼音水晶障碍（hi/shan/kuai/yue/feng/xing/yun）；游戏画面下方新增夜暮风格迷你键盘并实时高亮下一颗待敲字母；敲碎水晶触发紫金烟花震动、刷新冲刺冷却并奖励 +3 墨滴",
+  "sha256": "064a1711c2baf0587e0bfc2d17a163f7e66d123e9f167c342e58121720bb69f2",
   "forceUpdate": false
 }
