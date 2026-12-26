@@ -1,8 +1,8 @@
 {
-  "versionCode": 16,
-  "versionName": "1.8.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.8.0/ShanKuaiIME-v1.8.0-release.apk",
-  "changelog": "键盘顶栏功能键改为默认收起，点击吉祥物可循环展开/收起，闲置时周期性弹出可爱撒娇气泡提醒；设置页全新重设计为深棕顶栏 + Python 风格顶部导航（概览/外观/短语/词库/更新），右上角随时直达检查更新",
-  "sha256": "30171bbf859ebab0d7eec5f414ad0f98794c053daee088709c387b1a236678c6",
+  "versionCode": 17,
+  "versionName": "1.9.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.9.0/ShanKuaiIME-v1.9.0-release.apk",
+  "changelog": "打开输入法新增克制果冻弹性入场动画；新增轻量化像素烟花粒子绽放特效；退格删除与剪贴板删除联动「吃豆人」张嘴吞豆动效；新增吉祥物分时段问候与 Lv.1-Lv.5 养成进化体系（嫩芽/小皇冠/光环/升级大烟花）",
+  "sha256": "14327eeedf6648c79e0e487bf0d713f2fbb97c58cb547ed85015f87216a16274",
   "forceUpdate": false
 }
