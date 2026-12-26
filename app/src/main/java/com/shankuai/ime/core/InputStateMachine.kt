@@ -125,11 +125,12 @@ class InputStateMachine(
 
     fun onDictionaryReady(): Output {
         if (rawPinyin.isEmpty()) return Output()
-        val qr = engine.query(rawPinyin.toString(), limit = 48)
+        val raw = rawPinyin.toString()
+        val qr = engine.query(raw, limit = 48)
         preedit = qr.preedit
         currentCandidates = qr.candidates
         val scope = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR
-        return Output(listOf(Effect.SetComposing(preedit)), scope)
+        return Output(listOf(Effect.SetComposing(editorComposingText(raw))), scope)
     }
 
     fun onLetterTyped(lower: String): Output {
@@ -172,7 +173,7 @@ class InputStateMachine(
         }
         awaitingComposingAck = true
         val scope = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR
-        return Output(listOf(Effect.SetComposing(preedit)), scope)
+        return Output(listOf(Effect.SetComposing(editorComposingText(raw))), scope)
     }
 
     fun onLongPressHint(hint: String): Output {
@@ -218,7 +219,7 @@ class InputStateMachine(
                 }
                 awaitingComposingAck = true
                 val scope = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR
-                return Output(listOf(Effect.SetComposing(preedit)), scope)
+                return Output(listOf(Effect.SetComposing(editorComposingText(raw))), scope)
             }
         } else {
             val hadNext = nextWordSuggestions.isNotEmpty()
@@ -249,10 +250,11 @@ class InputStateMachine(
 
     fun onSpaceCursorMoveStarted(): Output {
         if (rawPinyin.isEmpty()) return Output()
+        val clean = editorComposingText(rawPinyin.toString())
         clearState()
-        // Cancel composing so apostrophe-separated preedit ("yao'bao'men") is cleanly removed
-        // instead of being committed verbatim into the text box before cursor movement.
-        return Output(listOf(Effect.CancelTimers, Effect.CancelComposing), RenderScope.TOP_BAR)
+        // Keep the user's unfinished letters cleanly in the editor (WITHOUT apostrophes!)
+        // so moving the cursor never deletes the segment and lets them adjust/insert freely.
+        return Output(listOf(Effect.CancelTimers, Effect.CommitText(clean)), RenderScope.TOP_BAR)
     }
 
     fun onTogglePhrasesPanel(): Output {
@@ -346,11 +348,12 @@ class InputStateMachine(
             nextWordSuggestions = if (isPasswordField) emptyList() else engine.getNextWordSuggestions(cand.text)
             Output(effects, if (wasExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
         } else {
-            val qr = engine.query(rawPinyin.toString(), limit = 48)
+            val raw = rawPinyin.toString()
+            val qr = engine.query(raw, limit = 48)
             preedit = qr.preedit
             currentCandidates = qr.candidates
             awaitingComposingAck = true
-            effects += Effect.SetComposing(preedit)
+            effects += Effect.SetComposing(editorComposingText(raw))
             Output(effects, if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
         }
     }
@@ -455,6 +458,14 @@ class InputStateMachine(
             Output()
         }
     }
+
+    /**
+     * Text written into the target editor's composing span.
+     * Keeps the top bar `preedit` readable with apostrophes ("yao'bao'men"),
+     * while the editor always receives clean text ("yaobaomen") so even if an app
+     * forcefully commits composing text it never contains stray apostrophes.
+     */
+    private fun editorComposingText(raw: String): String = raw.replace("'", "")
 
     private fun clearState() {
         rawPinyin.setLength(0)

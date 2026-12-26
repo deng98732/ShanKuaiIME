@@ -2,6 +2,10 @@
 
 All notable changes to **ShanKuaiIME** are documented in this file.
 
+## [1.6.3] - 2026-12-26
+### Fixed
+- 修复拖动空格移动光标时会把整段未确认拼音删空的问题：改为保留无分隔符的纯净字符（如 `yaobaomen`）在输入框中，顶部候选栏继续保留音节分隔预览（`yao'bao'men`），拖动光标后可自由补充和修改原有文字。
+
 ## [1.6.2] - 2026-12-24
 ### Fixed
 - 修复拖动空格移动光标、切换输入框或关闭键盘时，`FinishComposing` 会把带分隔符的预览拼音（如 `yao'bao'men`）直接提交进输入框的 Bug；统一改为 `CancelComposing` 干净清除组合态。

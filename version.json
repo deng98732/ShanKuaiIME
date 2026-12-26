@@ -1,8 +1,8 @@
 {
-  "versionCode": 12,
-  "versionName": "1.6.2",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.6.2/ShanKuaiIME-v1.6.2-release.apk",
-  "changelog": "修复拖动空格移动光标、切换输入框或收起键盘时，带分隔符的预览拼音（如 yao'bao'men）被误提交进输入框的问题",
-  "sha256": "d0a8d5569e6b4403473cde092fd30c919f1a9e43be2074c26bd820dc428c0445",
+  "versionCode": 13,
+  "versionName": "1.6.3",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.6.3/ShanKuaiIME-v1.6.3-release.apk",
+  "changelog": "修复拖动空格移动光标时整段未确认拼音被删空的问题：改为保留无分隔符的纯净字符，顶部栏仍显示音节分隔，移动光标后可自由补充和修改",
+  "sha256": "60e620707e56da41bc254d1dcdd0cc9926aea98b6a0f26f7788c91baaf0fb309",
   "forceUpdate": false
 }

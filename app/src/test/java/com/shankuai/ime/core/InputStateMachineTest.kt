@@ -153,14 +153,16 @@ class InputStateMachineTest {
     }
 
     @Test
-    fun spaceCursorMoveStarted_cancelsComposingAndNeverCommitsPreeditApostrophes() {
+    fun spaceCursorMoveStarted_commitsCleanTextWithoutApostrophesOrDeletion() {
         "yaobaomen".forEach { sm.onLetterTyped(it.toString()) }
         assertTrue(sm.hasComposing)
+        // Top bar preedit still displays readable syllable separators
         assertTrue(sm.preedit.contains("'"))
 
         val out = sm.onSpaceCursorMoveStarted()
         assertFalse(sm.hasComposing)
-        assertTrue(out.effects.contains(InputStateMachine.Effect.CancelComposing))
+        assertTrue(out.effects.contains(InputStateMachine.Effect.CommitText("yaobaomen")))
+        assertFalse(out.effects.contains(InputStateMachine.Effect.CancelComposing))
         assertFalse(out.effects.contains(InputStateMachine.Effect.FinishComposing))
         assertEquals(InputStateMachine.RenderScope.TOP_BAR, out.render)
     }
