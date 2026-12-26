@@ -181,6 +181,32 @@ class SummitGameView(
         invalidate()
     }
 
+    fun switchChapter(chapter: SummitGame.Chapter) {
+        game.switchChapter(chapter)
+        sparks.clear()
+        lastHudMeters = -1
+        lastHudStraw = -1
+        lastHudSummit = false
+        lastCrystalKey = ""
+        updateSkyShader()
+        listener?.onHudUpdate(0, game.totalStrawberries, 0, false)
+        val ac = game.activeCrystal
+        listener?.onExpectedKeyChanged(ac?.pinyin, ac?.typedCount ?: 0, ac?.nextChar)
+        invalidate()
+    }
+
+    fun currentChapter(): SummitGame.Chapter = game.chapter
+
+    private fun updateSkyShader() {
+        val h = height.toFloat().coerceAtLeast(1f)
+        val (topCol, botCol) = when (game.chapter) {
+            SummitGame.Chapter.NIGHT_CABIN -> Color.parseColor("#14172E") to Color.parseColor("#2B3157")
+            SummitGame.Chapter.PINK_CLIFFS -> Color.parseColor("#818CF8") to Color.parseColor("#F9A8D4")
+            SummitGame.Chapter.GOLDEN_SUMMIT -> Color.parseColor("#4C1D95") to Color.parseColor("#FDBA74")
+        }
+        skyPaint.shader = LinearGradient(0f, 0f, 0f, h, topCol, botCol, Shader.TileMode.CLAMP)
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         running = true
@@ -196,12 +222,7 @@ class SummitGameView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        skyPaint.shader = LinearGradient(
-            0f, 0f, 0f, h.toFloat(),
-            Color.parseColor("#14172E"),
-            Color.parseColor("#2B3157"),
-            Shader.TileMode.CLAMP
-        )
+        updateSkyShader()
     }
 
     private fun spawnSparks(x: Float, y: Float, color: Int, count: Int) {
@@ -233,16 +254,41 @@ class SummitGameView(
         }
         canvas.scale(sx, sy)
 
-        // Twinkling stars
-        for ((rx, ry, phase) in stars) {
-            val alpha = (140 + 115 * sin(time * 2.2f + phase)).toInt().coerceIn(80, 255)
-            paint.color = Color.argb(alpha, 254, 243, 199)
-            canvas.drawRect(rx * 420f, ry * 280f, rx * 420f + 2.6f, ry * 280f + 2.6f, paint)
+        // Twinkling stars (night & summit) or rising golden sun glow (summit)
+        when (game.chapter) {
+            SummitGame.Chapter.NIGHT_CABIN -> {
+                for ((rx, ry, phase) in stars) {
+                    val alpha = (140 + 115 * sin(time * 2.2f + phase)).toInt().coerceIn(80, 255)
+                    paint.color = Color.argb(alpha, 254, 243, 199)
+                    canvas.drawRect(rx * 420f, ry * 280f, rx * 420f + 2.6f, ry * 280f + 2.6f, paint)
+                }
+            }
+            SummitGame.Chapter.PINK_CLIFFS -> {
+                // Soft pink pixel drifting clouds
+                paint.color = Color.argb(145, 252, 231, 243)
+                val cOff = (time * 10f) % 180f
+                var cx = -cOff
+                while (cx < 460f) {
+                    canvas.drawRect(cx, 38f, cx + 68f, 52f, paint)
+                    canvas.drawRect(cx + 14f, 28f, cx + 52f, 40f, paint)
+                    cx += 180f
+                }
+            }
+            SummitGame.Chapter.GOLDEN_SUMMIT -> {
+                paint.color = Color.argb(95, 254, 240, 138)
+                canvas.drawCircle(310f, 92f, 54f, paint)
+                paint.color = Color.parseColor("#FEF08A")
+                canvas.drawCircle(310f, 92f, 28f, paint)
+            }
         }
 
-        // Far parallax snowy mountain range
+        // Far parallax mountain range tuned to each chapter palette
         val cam = game.cameraX
-        paint.color = Color.parseColor("#212645")
+        paint.color = when (game.chapter) {
+            SummitGame.Chapter.NIGHT_CABIN -> Color.parseColor("#212645")
+            SummitGame.Chapter.PINK_CLIFFS -> Color.parseColor("#6D5B8C")
+            SummitGame.Chapter.GOLDEN_SUMMIT -> Color.parseColor("#9A3412")
+        }
         val farOff = (cam * 0.18f) % 160f
         var mx = -farOff - 40f
         while (mx < 460f) {
@@ -252,8 +298,12 @@ class SummitGameView(
             mx += 160f
         }
 
-        // Mid pine silhouettes
-        paint.color = Color.parseColor("#1D3338")
+        // Mid silhouettes
+        paint.color = when (game.chapter) {
+            SummitGame.Chapter.NIGHT_CABIN -> Color.parseColor("#1D3338")
+            SummitGame.Chapter.PINK_CLIFFS -> Color.parseColor("#4C3D63")
+            SummitGame.Chapter.GOLDEN_SUMMIT -> Color.parseColor("#7C2D12")
+        }
         val midOff = (cam * 0.36f) % 120f
         var tx = -midOff - 20f
         while (tx < 460f) {
@@ -268,8 +318,8 @@ class SummitGameView(
         canvas.save()
         canvas.translate(-cam, 0f)
 
-        // Start cabin & warm glowing streetlamp
-        if (cam < 360f) {
+        // Start cabin & warm glowing streetlamp (Chapter 1 signature landmark)
+        if (game.chapter == SummitGame.Chapter.NIGHT_CABIN && cam < 360f) {
             drawCozyCabin(canvas, 34f, 240f)
             drawStreetLamp(canvas, 172f, 240f)
         }
@@ -286,14 +336,18 @@ class SummitGameView(
                 paint.color = Color.parseColor("#475569")
                 canvas.drawRect(p.x + 14f, p.y + 6f, p.x + p.w - 14f, p.y + 11f, paint)
             } else {
-                paint.color = Color.parseColor("#2E2633")
+                val (rockMain, rockHi, capCol, capShade) = when (game.chapter) {
+                    SummitGame.Chapter.NIGHT_CABIN -> arrayOf("#2E2633", "#453B4C", "#E2E8F0", "#CBD5E1")
+                    SummitGame.Chapter.PINK_CLIFFS -> arrayOf("#3B2B45", "#583E63", "#F5D0FE", "#E879F9")
+                    SummitGame.Chapter.GOLDEN_SUMMIT -> arrayOf("#451A03", "#78350F", "#FEF08A", "#F59E0B")
+                }
+                paint.color = Color.parseColor(rockMain)
                 canvas.drawRect(p.x, p.y, p.x + p.w, p.y + p.h, paint)
-                paint.color = Color.parseColor("#453B4C")
+                paint.color = Color.parseColor(rockHi)
                 canvas.drawRect(p.x + 4f, p.y + 12f, p.x + p.w - 4f, p.y + 22f, paint)
-                // Crisp snow cap
-                paint.color = Color.parseColor("#E2E8F0")
+                paint.color = Color.parseColor(capCol)
                 canvas.drawRect(p.x, p.y, p.x + p.w, p.y + 8f, paint)
-                paint.color = Color.parseColor("#CBD5E1")
+                paint.color = Color.parseColor(capShade)
                 canvas.drawRect(p.x + 6f, p.y + 8f, p.x + p.w - 10f, p.y + 12f, paint)
             }
         }
@@ -354,10 +408,27 @@ class SummitGameView(
 
         canvas.restore() // end world space
 
-        // Drifting snowflakes (foreground)
-        for (s in snow) {
-            paint.color = Color.argb(190, 241, 245, 249)
-            canvas.drawRect(s.x, s.y, s.x + s.size, s.y + s.size, paint)
+        // Chapter weather particles: snow / diagonal twilight rain / rising golden embers
+        when (game.chapter) {
+            SummitGame.Chapter.NIGHT_CABIN -> {
+                for (s in snow) {
+                    paint.color = Color.argb(190, 241, 245, 249)
+                    canvas.drawRect(s.x, s.y, s.x + s.size, s.y + s.size, paint)
+                }
+            }
+            SummitGame.Chapter.PINK_CLIFFS -> {
+                paint.color = Color.argb(150, 248, 250, 252)
+                for (s in snow) {
+                    canvas.drawLine(s.x, s.y, s.x - 5f, s.y + 12f, paint)
+                }
+            }
+            SummitGame.Chapter.GOLDEN_SUMMIT -> {
+                for (s in snow) {
+                    paint.color = Color.argb(180, 254, 240, 138)
+                    val ry = (280f - s.y)
+                    canvas.drawRect(s.x, ry, s.x + s.size, ry + s.size, paint)
+                }
+            }
         }
 
         // Classic Celeste-style dialogue banner on reaching the summit
@@ -375,7 +446,12 @@ class SummitGameView(
             drawMascotSprite(canvas, 68f, 92f, time)
             textPaint.textSize = 15f
             textPaint.color = Color.parseColor("#FDE68A")
-            canvas.drawText("登顶啦！暖灯山脚通关", 122f, 98f, textPaint)
+            val bannerTitle = if (game.chapter == SummitGame.Chapter.GOLDEN_SUMMIT) {
+                "🎉 三章全部登顶！"
+            } else {
+                "登顶啦！${game.chapter.shortName}通关"
+            }
+            canvas.drawText(bannerTitle, 122f, 98f, textPaint)
             textPaint.textSize = 13f
             textPaint.color = Color.parseColor("#FFFDF9")
             canvas.drawText("收集草莓 ${game.strawberriesCollected}/${game.totalStrawberries}  ·  重摔 ${game.deathCount} 次", 122f, 124f, textPaint)

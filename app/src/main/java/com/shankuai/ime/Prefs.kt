@@ -60,6 +60,22 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getInt(KEY_BEST_STRAWBERRIES, 0)
         set(value) = sp.edit().putInt(KEY_BEST_STRAWBERRIES, value.coerceIn(0, 12)).apply()
 
+    fun getChapterBestStrawberries(chapterId: Int): Int {
+        return if (chapterId == 1) summitBestStrawberries
+        else sp.getInt("${KEY_BEST_STRAWBERRIES}_ch$chapterId", 0).coerceIn(0, 12)
+    }
+
+    fun recordChapterBestStrawberries(chapterId: Int, count: Int) {
+        val safe = count.coerceIn(0, 12)
+        if (safe > getChapterBestStrawberries(chapterId)) {
+            if (chapterId == 1) summitBestStrawberries = safe
+            else sp.edit().putInt("${KEY_BEST_STRAWBERRIES}_ch$chapterId", safe).apply()
+        }
+    }
+
+    fun totalCollectedStrawberries(): Int =
+        (1..3).sumOf { getChapterBestStrawberries(it) }
+
     var summitClears: Int
         get() = sp.getInt(KEY_SUMMIT_CLEARS, 0)
         set(value) = sp.edit().putInt(KEY_SUMMIT_CLEARS, value.coerceAtLeast(0)).apply()

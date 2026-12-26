@@ -81,4 +81,16 @@ class SummitGameTest {
         assertEquals(1, g.crystalsShattered)
         assertTrue(g.dashAvailable)
     }
+
+    @Test
+    fun switchChapter_loadsDistinctBiomesAndTwelveStrawberriesEach() {
+        val g = SummitGame()
+        for (ch in SummitGame.Chapter.values()) {
+            g.switchChapter(ch)
+            assertEquals(ch, g.chapter)
+            assertEquals(12, g.strawberries.size)
+            assertTrue(g.crystals.isNotEmpty())
+            assertEquals(88f, g.playerX, 0.01f)
+        }
+    }
 }

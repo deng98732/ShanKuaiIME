@@ -27,6 +27,7 @@ import com.shankuai.ime.core.BouncePolicy
 import com.shankuai.ime.core.MascotPet
 import com.shankuai.ime.core.MascotQuotes
 import com.shankuai.ime.core.QuickPhrases
+import com.shankuai.ime.core.SummitGame
 import com.shankuai.ime.core.UpdateCheckResult
 import com.shankuai.ime.core.UpdateInfo
 import com.shankuai.ime.updater.AppUpdater
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
     private var statusSelectBadge: TextView? = null
     private var pendingInstallApk: File? = null
     private var currentTab: Tab = Tab.HOME
+    private var activeChapter: SummitGame.Chapter = SummitGame.Chapter.NIGHT_CABIN
 
     // Warm editorial paper + dark espresso header + uniform terracotta mascot palette
     private val headerBg = Color.parseColor("#2C241E")
@@ -577,6 +579,41 @@ class MainActivity : Activity() {
 
     private fun buildSummitTab(content: LinearLayout) {
         val headerCard = makeCard()
+        // 3-chapter biome selector pills
+        val chRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        SummitGame.Chapter.values().forEach { ch ->
+            val selected = ch == activeChapter
+            val best = prefs.getChapterBestStrawberries(ch.id)
+            chRow.addView(TextView(this).apply {
+                text = "${ch.shortName}\n🍓 $best/12"
+                typeface = if (selected) FontManager.bold(this@MainActivity) else tf()
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTextColor(if (selected) cardBg else ink)
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(6), dp(4), dp(6))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(9).toFloat()
+                    setColor(if (selected) accent else navBg)
+                }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = if (ch != SummitGame.Chapter.GOLDEN_SUMMIT) dp(5) else 0
+                }
+                setOnClickListener {
+                    if (activeChapter != ch) {
+                        activeChapter = ch
+                        buildUi()
+                    }
+                }
+            })
+        }
+        headerCard.addView(chRow)
+
         val hudText = TextView(this).apply {
             text = "🍓 0/12  ·  🏁 0/400m  ·  💧 ${prefs.summitInkDrops} 墨滴"
             typeface = FontManager.bold(this@MainActivity)
@@ -587,7 +624,7 @@ class MainActivity : Activity() {
         }
         headerCard.addView(hudText)
 
-        val gameView = SummitGameView(this).apply {
+        val gameView = SummitGameView(this, SummitGame(activeChapter)).apply {
             evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -683,9 +720,7 @@ class MainActivity : Activity() {
 
             override fun onStrawberryCollected(count: Int) {
                 prefs.summitInkDrops += 5
-                if (count > prefs.summitBestStrawberries) {
-                    prefs.summitBestStrawberries = count
-                }
+                prefs.recordChapterBestStrawberries(activeChapter.id, count)
             }
 
             override fun onCrystalShattered(count: Int) {
@@ -704,12 +739,10 @@ class MainActivity : Activity() {
             override fun onSummitReached(strawberries: Int, deaths: Int) {
                 prefs.summitClears += 1
                 prefs.summitInkDrops += 30
-                if (strawberries > prefs.summitBestStrawberries) {
-                    prefs.summitBestStrawberries = strawberries
-                }
+                prefs.recordChapterBestStrawberries(activeChapter.id, strawberries)
                 Toast.makeText(
                     this@MainActivity,
-                    "登顶成功！奖励 +30 墨滴（历史最佳 $strawberries/12 🍓）",
+                    "${activeChapter.shortName}通关！奖励 +30 墨滴（$strawberries/12 🍓）",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -773,16 +806,38 @@ class MainActivity : Activity() {
         headerCard.addView(ctrlRow)
         content.addView(headerCard)
 
-        val statsCard = makeCard()
-        statsCard.addView(sectionTitle("第一章 · 暖灯山脚（Phase 2：打字破障已上线）"))
-        statsCard.addView(TextView(this).apply {
-            text = "历史最高草莓：${prefs.summitBestStrawberries}/12 🍓  ·  登顶次数：${prefs.summitClears}\n敲击紫色水晶对应的拼音高亮键即可瞬间震碎并刷新冲刺冷却（+3 墨滴）。"
-            typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(muted)
-            setLineSpacing(dp(3).toFloat(), 1f)
+        val totalStraw = prefs.totalCollectedStrawberries()
+        val albumCard = makeCard()
+        albumCard.addView(sectionTitle("🍓 草莓图鉴（$totalStraw / 36）· 登顶 ${prefs.summitClears} 次"))
+        val albumBar = LinearLayout(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(6).toFloat()
+                setColor(navBg)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(8)
+            ).apply { bottomMargin = dp(8) }
+        }
+        val pct = (totalStraw / 36f).coerceIn(0.03f, 1f)
+        albumBar.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(6).toFloat()
+                setColor(Color.parseColor("#E11D48"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, pct)
         })
-        content.addView(statsCard)
+        albumBar.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (1f - pct).coerceAtLeast(0f))
+        })
+        albumCard.addView(albumBar)
+        albumCard.addView(TextView(this).apply {
+            text = "暖灯山脚 ${prefs.getChapterBestStrawberries(1)}/12  ·  绯云峭壁 ${prefs.getChapterBestStrawberries(2)}/12  ·  星辉山顶 ${prefs.getChapterBestStrawberries(3)}/12"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(muted)
+        })
+        content.addView(albumCard)
     }
 
     private fun buildPhrasesTab(content: LinearLayout) {

@@ -10,7 +10,13 @@ package com.shankuai.ime.core
  * - High-risk upper bonus ledges with glowing floating strawberries (12 per chapter)
  * - Instant zero-friction respawn at the nearest safe checkpoint
  */
-class SummitGame {
+class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
+
+    enum class Chapter(val id: Int, val shortName: String, val title: String, val runSpeed: Float) {
+        NIGHT_CABIN(1, "暖灯山脚", "第一章 · 暖灯山脚", 165f),
+        PINK_CLIFFS(2, "绯云峭壁", "第二章 · 绯云峭壁", 184f),
+        GOLDEN_SUMMIT(3, "星辉山顶", "第三章 · 星辉山顶", 198f)
+    }
 
     data class Platform(
         val x: Float,
@@ -95,14 +101,20 @@ class SummitGame {
     var lastEvent: Event = Event.NONE
         private set
 
+    var chapter: Chapter = initialChapter
+        private set
     private var checkpointX: Float = 88f
     private var checkpointY: Float = 200f
     private var afterimageSpawnTimer: Float = 0f
 
-    val platforms: List<Platform> = buildChapter1Platforms()
-    val spikes: List<Spike> = buildChapter1Spikes()
-    val strawberries: List<Strawberry> = buildChapter1Strawberries()
-    val crystals: List<Crystal> = buildChapter1Crystals()
+    var platforms: List<Platform> = buildPlatforms(initialChapter)
+        private set
+    var spikes: List<Spike> = buildSpikes(initialChapter)
+        private set
+    var strawberries: List<Strawberry> = buildStrawberries(initialChapter)
+        private set
+    var crystals: List<Crystal> = buildCrystals(initialChapter)
+        private set
     val afterimages: MutableList<Afterimage> = mutableListOf()
 
     /** Returns the nearest intact crystal ahead within typing range. */
@@ -117,10 +129,19 @@ class SummitGame {
         reset()
     }
 
+    fun switchChapter(target: Chapter) {
+        chapter = target
+        platforms = buildPlatforms(target)
+        spikes = buildSpikes(target)
+        strawberries = buildStrawberries(target)
+        crystals = buildCrystals(target)
+        reset()
+    }
+
     fun reset() {
         playerX = 88f
         playerY = 204f
-        vx = BASE_RUN_SPEED
+        vx = chapter.runSpeed
         vy = 0f
         onGround = false
         coyoteTimer = 0f
@@ -204,7 +225,7 @@ class SummitGame {
                 afterimages.add(Afterimage(playerX, playerY, 0.72f))
             }
         } else {
-            vx += (BASE_RUN_SPEED - vx) * (dt * 9f).coerceAtMost(1f)
+            vx += (chapter.runSpeed - vx) * (dt * 9f).coerceAtMost(1f)
         }
 
         // Fade afterimages
@@ -329,7 +350,7 @@ class SummitGame {
             deathCount++
             playerX = checkpointX
             playerY = checkpointY - 8f
-            vx = BASE_RUN_SPEED * 0.7f
+            vx = chapter.runSpeed * 0.7f
             vy = -120f
             dashTimer = 0f
             dashAvailable = true
@@ -361,6 +382,130 @@ class SummitGame {
         const val SPRING_VELOCITY = -490f
         const val COYOTE_TIME_SEC = 0.11f
         const val JUMP_BUFFER_SEC = 0.12f
+
+        private fun buildPlatforms(ch: Chapter): List<Platform> = when (ch) {
+            Chapter.NIGHT_CABIN -> buildChapter1Platforms()
+            Chapter.PINK_CLIFFS -> listOf(
+                Platform(0f, 236f, 380f, 124f),
+                Platform(460f, 212f, 180f, 148f),
+                Platform(520f, 142f, 110f, 18f),
+                Platform(720f, 236f, 160f, 124f),
+                Platform(805f, 228f, 48f, 12f, hasSpring = true),
+                Platform(920f, 128f, 230f, 20f),
+                Platform(1230f, 220f, 290f, 140f),
+                Platform(1330f, 146f, 100f, 18f),
+                Platform(1610f, 232f, 200f, 128f),
+                Platform(1735f, 224f, 46f, 12f, hasSpring = true),
+                Platform(1880f, 122f, 190f, 20f),
+                Platform(2140f, 228f, 240f, 132f),
+                Platform(2460f, 208f, 260f, 152f),
+                Platform(2560f, 126f, 120f, 18f),
+                Platform(2800f, 236f, 190f, 124f),
+                Platform(2920f, 228f, 48f, 12f, hasSpring = true),
+                Platform(3050f, 136f, 230f, 20f),
+                Platform(3360f, 220f, 260f, 140f),
+                Platform(3680f, 226f, 90f, 134f),
+                Platform(3820f, 202f, 380f, 158f)
+            )
+            Chapter.GOLDEN_SUMMIT -> listOf(
+                Platform(0f, 234f, 340f, 126f),
+                Platform(420f, 222f, 160f, 138f),
+                Platform(500f, 214f, 46f, 12f, hasSpring = true),
+                Platform(630f, 120f, 180f, 18f),
+                Platform(890f, 228f, 210f, 132f),
+                Platform(1170f, 200f, 220f, 160f),
+                Platform(1260f, 124f, 110f, 18f),
+                Platform(1480f, 236f, 170f, 124f),
+                Platform(1580f, 228f, 46f, 12f, hasSpring = true),
+                Platform(1720f, 118f, 210f, 18f),
+                Platform(2010f, 224f, 220f, 136f),
+                Platform(2310f, 210f, 170f, 150f),
+                Platform(2400f, 202f, 46f, 12f, hasSpring = true),
+                Platform(2560f, 112f, 180f, 18f),
+                Platform(2820f, 228f, 220f, 132f),
+                Platform(3120f, 212f, 200f, 148f),
+                Platform(3400f, 226f, 170f, 134f),
+                Platform(3510f, 218f, 46f, 12f, hasSpring = true),
+                Platform(3650f, 126f, 130f, 18f),
+                Platform(3820f, 198f, 380f, 162f)
+            )
+        }
+
+        private fun buildSpikes(ch: Chapter): List<Spike> = when (ch) {
+            Chapter.NIGHT_CABIN -> buildChapter1Spikes()
+            Chapter.PINK_CLIFFS -> listOf(
+                Spike(545f, 212f, 40f),
+                Spike(1300f, 220f, 46f),
+                Spike(1420f, 220f, 42f),
+                Spike(2210f, 228f, 48f),
+                Spike(2540f, 208f, 46f),
+                Spike(3440f, 220f, 48f),
+                Spike(3710f, 226f, 36f)
+            )
+            Chapter.GOLDEN_SUMMIT -> listOf(
+                Spike(960f, 228f, 48f),
+                Spike(1220f, 200f, 42f),
+                Spike(1310f, 200f, 40f),
+                Spike(2080f, 224f, 48f),
+                Spike(2890f, 228f, 48f),
+                Spike(3190f, 212f, 46f),
+                Spike(3430f, 226f, 40f)
+            )
+        }
+
+        private fun buildStrawberries(ch: Chapter): List<Strawberry> = when (ch) {
+            Chapter.NIGHT_CABIN -> buildChapter1Strawberries()
+            Chapter.PINK_CLIFFS -> listOf(
+                Strawberry(1, 310f, 174f),
+                Strawberry(2, 575f, 106f),
+                Strawberry(3, 830f, 126f),
+                Strawberry(4, 1030f, 92f),
+                Strawberry(5, 1380f, 110f),
+                Strawberry(6, 1755f, 112f),
+                Strawberry(7, 1970f, 88f),
+                Strawberry(8, 2300f, 168f),
+                Strawberry(9, 2620f, 90f),
+                Strawberry(10, 2945f, 122f),
+                Strawberry(11, 3180f, 100f),
+                Strawberry(12, 3720f, 130f)
+            )
+            Chapter.GOLDEN_SUMMIT -> listOf(
+                Strawberry(1, 290f, 168f),
+                Strawberry(2, 520f, 118f),
+                Strawberry(3, 720f, 86f),
+                Strawberry(4, 1040f, 172f),
+                Strawberry(5, 1315f, 88f),
+                Strawberry(6, 1605f, 116f),
+                Strawberry(7, 1825f, 84f),
+                Strawberry(8, 2140f, 162f),
+                Strawberry(9, 2425f, 102f),
+                Strawberry(10, 2650f, 76f),
+                Strawberry(11, 3260f, 156f),
+                Strawberry(12, 3715f, 90f)
+            )
+        }
+
+        private fun buildCrystals(ch: Chapter): List<Crystal> = when (ch) {
+            Chapter.NIGHT_CABIN -> buildChapter1Crystals()
+            Chapter.PINK_CLIFFS -> listOf(
+                Crystal(1, 260f, 196f, "fe"),
+                Crystal(2, 610f, 178f, "yun"),
+                Crystal(3, 1265f, 184f, "yu"),
+                Crystal(4, 1680f, 192f, "chong"),
+                Crystal(5, 2290f, 184f, "xia"),
+                Crystal(6, 2850f, 196f, "sheng"),
+                Crystal(7, 3530f, 184f, "kuai")
+            )
+            Chapter.GOLDEN_SUMMIT -> listOf(
+                Crystal(1, 250f, 192f, "ding"),
+                Crystal(2, 920f, 184f, "guang"),
+                Crystal(3, 1490f, 196f, "cheng"),
+                Crystal(4, 2040f, 180f, "shankuai"),
+                Crystal(5, 2850f, 186f, "ying"),
+                Crystal(6, 3360f, 178f, "wang"),
+                Crystal(7, 3790f, 156f, "win")
+            )
+        }
 
         private fun buildChapter1Platforms(): List<Platform> = listOf(
             // Start cabin ridge
