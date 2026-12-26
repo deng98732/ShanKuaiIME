@@ -1,8 +1,8 @@
 {
-  "versionCode": 21,
-  "versionName": "2.2.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.2.0/ShanKuaiIME-v2.2.0-release.apk",
-  "changelog": "上线《山快登顶》Phase 2：新增紫色拼音水晶障碍（hi/shan/kuai/yue/feng/xing/yun）；游戏画面下方新增夜暮风格迷你键盘并实时高亮下一颗待敲字母；敲碎水晶触发紫金烟花震动、刷新冲刺冷却并奖励 +3 墨滴",
-  "sha256": "064a1711c2baf0587e0bfc2d17a163f7e66d123e9f167c342e58121720bb69f2",
+  "versionCode": 22,
+  "versionName": "2.3.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.3.0/ShanKuaiIME-v2.3.0-release.apk",
+  "changelog": "上线《山快登顶》Phase 3：补齐第二章「绯云峭壁」（粉紫暮色云海 + 斜雨粒子）与第三章「星辉山顶」（破晓金光 + 星尘粒子）；顶部新增三章切换胶囊；新增 36 颗草莓图鉴进度条与分章最佳记录",
+  "sha256": "6cc7259c84a339b258b75b343afcd063d03e662bf6471927a1167bf0ba211714",
   "forceUpdate": false
 }
