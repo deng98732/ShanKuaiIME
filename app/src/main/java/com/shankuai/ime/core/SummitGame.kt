@@ -1,0 +1,351 @@
+package com.shankuai.ime.core
+
+/**
+ * Pure Kotlin 2D platformer engine for "山快登顶" (Phase 1: 暖灯山脚).
+ *
+ * Includes Celeste-inspired feel mechanics:
+ * - Coyote time (0.11s grace window after leaving a ledge)
+ * - Jump buffering (0.12s early press window before landing)
+ * - Double jump + horizontal Dash with afterimage trail (refreshed by landing or spring cloud)
+ * - High-risk upper bonus ledges with glowing floating strawberries (12 per chapter)
+ * - Instant zero-friction respawn at the nearest safe checkpoint
+ */
+class SummitGame {
+
+    data class Platform(
+        val x: Float,
+        val y: Float,
+        val w: Float,
+        val h: Float,
+        val hasSpring: Boolean = false
+    )
+
+    data class Spike(val x: Float, val y: Float, val w: Float)
+
+    data class Strawberry(val id: Int, val x: Float, val y: Float, var collected: Boolean = false)
+
+    data class Afterimage(val x: Float, val y: Float, var alpha: Float)
+
+    enum class Event {
+        NONE,
+        JUMP,
+        DASH,
+        SPRING,
+        STRAWBERRY,
+        HURT,
+        SUMMIT
+    }
+
+    val worldWidth: Float = 4200f
+    val summitX: Float = 4020f
+    val totalStrawberries: Int = 12
+
+    // World coordinates: Y grows DOWNWARD; floor baseline is y = 260f
+    val playerW: Float = 28f
+    val playerH: Float = 24f
+
+    var playerX: Float = 88f
+        private set
+    var playerY: Float = 200f
+        private set
+    var vx: Float = 0f
+        private set
+    var vy: Float = 0f
+        private set
+    var onGround: Boolean = false
+        private set
+    var coyoteTimer: Float = 0f
+        private set
+    var jumpBufferTimer: Float = 0f
+        private set
+    var jumpsLeft: Int = 2
+        private set
+    var dashAvailable: Boolean = true
+        private set
+    var dashTimer: Float = 0f
+        private set
+    var distanceMeters: Int = 0
+        private set
+    var strawberriesCollected: Int = 0
+        private set
+    var reachedSummit: Boolean = false
+        private set
+    var deathCount: Int = 0
+        private set
+    var runTimeSec: Float = 0f
+        private set
+    var cameraX: Float = 0f
+        private set
+    var lastEvent: Event = Event.NONE
+        private set
+
+    private var checkpointX: Float = 88f
+    private var checkpointY: Float = 200f
+    private var afterimageSpawnTimer: Float = 0f
+
+    val platforms: List<Platform> = buildChapter1Platforms()
+    val spikes: List<Spike> = buildChapter1Spikes()
+    val strawberries: List<Strawberry> = buildChapter1Strawberries()
+    val afterimages: MutableList<Afterimage> = mutableListOf()
+
+    init {
+        reset()
+    }
+
+    fun reset() {
+        playerX = 88f
+        playerY = 204f
+        vx = BASE_RUN_SPEED
+        vy = 0f
+        onGround = false
+        coyoteTimer = 0f
+        jumpBufferTimer = 0f
+        jumpsLeft = 2
+        dashAvailable = true
+        dashTimer = 0f
+        distanceMeters = 0
+        strawberriesCollected = 0
+        reachedSummit = false
+        deathCount = 0
+        runTimeSec = 0f
+        cameraX = 0f
+        checkpointX = 88f
+        checkpointY = 204f
+        lastEvent = Event.NONE
+        afterimageSpawnTimer = 0f
+        afterimages.clear()
+        strawberries.forEach { it.collected = false }
+    }
+
+    fun queueJump() {
+        if (reachedSummit) return
+        jumpBufferTimer = JUMP_BUFFER_SEC
+    }
+
+    fun triggerDash(): Boolean {
+        if (reachedSummit || !dashAvailable || dashTimer > 0f) return false
+        dashAvailable = false
+        dashTimer = DASH_DURATION_SEC
+        vy = -45f // Slight buoyant dash arc like Celeste!
+        vx = DASH_SPEED
+        lastEvent = Event.DASH
+        afterimages.add(Afterimage(playerX, playerY, 0.8f))
+        return true
+    }
+
+    fun step(rawDt: Float, viewportWidth: Float = 420f): Event {
+        val dt = rawDt.coerceIn(0f, 0.04f)
+        lastEvent = Event.NONE
+        if (reachedSummit || dt <= 0f) return lastEvent
+
+        runTimeSec += dt
+        if (coyoteTimer > 0f) coyoteTimer -= dt
+        if (jumpBufferTimer > 0f) jumpBufferTimer -= dt
+
+        // Horizontal speed & dash decay
+        if (dashTimer > 0f) {
+            dashTimer -= dt
+            vx = DASH_SPEED
+            afterimageSpawnTimer -= dt
+            if (afterimageSpawnTimer <= 0f) {
+                afterimageSpawnTimer = 0.032f
+                afterimages.add(Afterimage(playerX, playerY, 0.72f))
+            }
+        } else {
+            vx += (BASE_RUN_SPEED - vx) * (dt * 9f).coerceAtMost(1f)
+        }
+
+        // Fade afterimages
+        val iter = afterimages.iterator()
+        while (iter.hasNext()) {
+            val a = iter.next()
+            a.alpha -= dt * 3.8f
+            if (a.alpha <= 0f) iter.remove()
+        }
+
+        // Process buffered jump (ground / coyote / double jump)
+        if (jumpBufferTimer > 0f) {
+            if (onGround || coyoteTimer > 0f) {
+                vy = JUMP_VELOCITY
+                onGround = false
+                coyoteTimer = 0f
+                jumpBufferTimer = 0f
+                jumpsLeft = 1
+                lastEvent = Event.JUMP
+            } else if (jumpsLeft > 0) {
+                vy = DOUBLE_JUMP_VELOCITY
+                jumpBufferTimer = 0f
+                jumpsLeft = 0
+                lastEvent = Event.JUMP
+            }
+        }
+
+        // Gravity (lighter while dashing)
+        val grav = if (dashTimer > 0f) GRAVITY * 0.25f else GRAVITY
+        vy = (vy + grav * dt).coerceAtMost(MAX_FALL_SPEED)
+
+        val prevBottom = playerY + playerH
+        playerX += vx * dt
+        playerY += vy * dt
+
+        // Platform landing & spring cloud bounce
+        var landed = false
+        for (p in platforms) {
+            val horizOverlap = playerX + playerW > p.x + 3f && playerX < p.x + p.w - 3f
+            if (horizOverlap && vy >= 0f && prevBottom <= p.y + 10f && playerY + playerH >= p.y) {
+                playerY = p.y - playerH
+                if (p.hasSpring) {
+                    vy = SPRING_VELOCITY
+                    onGround = false
+                    jumpsLeft = 1
+                    dashAvailable = true
+                    lastEvent = Event.SPRING
+                } else {
+                    vy = 0f
+                    landed = true
+                }
+                break
+            }
+        }
+
+        if (landed) {
+            if (!onGround) {
+                onGround = true
+            }
+            coyoteTimer = COYOTE_TIME_SEC
+            jumpsLeft = 2
+            dashAvailable = true
+            // Update safe checkpoint periodically on wide ground platforms
+            if (playerX > checkpointX + 360f) {
+                checkpointX = (playerX - 24f).coerceAtLeast(88f)
+                checkpointY = playerY
+            }
+        } else {
+            onGround = false
+        }
+
+        // Check strawberries
+        val pCx = playerX + playerW * 0.5f
+        val pCy = playerY + playerH * 0.5f
+        for (s in strawberries) {
+            if (!s.collected) {
+                val dx = pCx - s.x
+                val dy = pCy - s.y
+                if (dx * dx + dy * dy <= 28f * 28f) {
+                    s.collected = true
+                    strawberriesCollected++
+                    dashAvailable = true // Reward daring grabs with a dash refresh!
+                    lastEvent = Event.STRAWBERRY
+                }
+            }
+        }
+
+        // Spike collision or pit fall -> crisp instant respawn at checkpoint
+        var hurt = playerY > 360f
+        if (!hurt && dashTimer <= 0f) {
+            for (sp in spikes) {
+                if (playerX + playerW - 6f > sp.x &&
+                    playerX + 6f < sp.x + sp.w &&
+                    playerY + playerH > sp.y - 12f &&
+                    playerY < sp.y
+                ) {
+                    hurt = true
+                    break
+                }
+            }
+        }
+        if (hurt) {
+            deathCount++
+            playerX = checkpointX
+            playerY = checkpointY - 8f
+            vx = BASE_RUN_SPEED * 0.7f
+            vy = -120f
+            dashTimer = 0f
+            dashAvailable = true
+            jumpsLeft = 2
+            lastEvent = Event.HURT
+        }
+
+        // Update progress & camera
+        distanceMeters = ((playerX - 88f) / 10f).toInt().coerceIn(0, 400)
+        cameraX = (playerX - viewportWidth * 0.28f).coerceIn(0f, (worldWidth - viewportWidth).coerceAtLeast(0f))
+
+        // Check summit flag
+        if (playerX >= summitX) {
+            reachedSummit = true
+            lastEvent = Event.SUMMIT
+        }
+
+        return lastEvent
+    }
+
+    companion object {
+        const val BASE_RUN_SPEED = 165f
+        const val DASH_SPEED = 390f
+        const val DASH_DURATION_SEC = 0.17f
+        const val GRAVITY = 1040f
+        const val MAX_FALL_SPEED = 580f
+        const val JUMP_VELOCITY = -375f
+        const val DOUBLE_JUMP_VELOCITY = -340f
+        const val SPRING_VELOCITY = -490f
+        const val COYOTE_TIME_SEC = 0.11f
+        const val JUMP_BUFFER_SEC = 0.12f
+
+        private fun buildChapter1Platforms(): List<Platform> = listOf(
+            // Start cabin ridge
+            Platform(0f, 240f, 430f, 120f),
+            // First gap + bonus upper ledge
+            Platform(500f, 224f, 260f, 136f),
+            Platform(610f, 148f, 120f, 20f),
+            // Spring launch ledge
+            Platform(830f, 240f, 210f, 120f),
+            Platform(960f, 232f, 48f, 12f, hasSpring = true),
+            // Upper scenic snow bridge
+            Platform(1070f, 132f, 250f, 22f),
+            Platform(1100f, 244f, 340f, 116f),
+            // Spike run segment
+            Platform(1510f, 228f, 360f, 132f),
+            Platform(1610f, 152f, 110f, 18f),
+            // Double cliff leap with spring
+            Platform(1950f, 242f, 210f, 118f),
+            Platform(2100f, 234f, 46f, 12f, hasSpring = true),
+            Platform(2220f, 138f, 190f, 22f),
+            Platform(2460f, 212f, 330f, 148f),
+            // High reward ledge + safe bottom
+            Platform(2560f, 124f, 150f, 18f),
+            Platform(2860f, 234f, 290f, 126f),
+            Platform(3220f, 216f, 240f, 144f),
+            Platform(3340f, 132f, 140f, 20f),
+            Platform(3520f, 234f, 250f, 126f),
+            Platform(3680f, 226f, 46f, 12f, hasSpring = true),
+            // Final summit ridge
+            Platform(3820f, 206f, 380f, 154f)
+        )
+
+        private fun buildChapter1Spikes(): List<Spike> = listOf(
+            Spike(655f, 224f, 36f),
+            Spike(1220f, 244f, 42f),
+            Spike(1640f, 228f, 46f),
+            Spike(1770f, 228f, 36f),
+            Spike(2620f, 212f, 44f),
+            Spike(2980f, 234f, 46f),
+            Spike(3350f, 216f, 40f),
+            Spike(3590f, 234f, 38f)
+        )
+
+        private fun buildChapter1Strawberries(): List<Strawberry> = listOf(
+            Strawberry(1, 340f, 178f),
+            Strawberry(2, 670f, 114f),
+            Strawberry(3, 985f, 140f),
+            Strawberry(4, 1190f, 96f),
+            Strawberry(5, 1400f, 198f),
+            Strawberry(6, 1665f, 116f),
+            Strawberry(7, 2120f, 128f),
+            Strawberry(8, 2320f, 102f),
+            Strawberry(9, 2635f, 88f),
+            Strawberry(10, 3020f, 168f),
+            Strawberry(11, 3410f, 94f),
+            Strawberry(12, 3790f, 118f)
+        )
+    }
+}

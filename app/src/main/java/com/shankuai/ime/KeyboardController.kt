@@ -492,6 +492,14 @@ class KeyboardController(
         val oldXp = prefs.mascotXp
         val newXp = oldXp + points
         prefs.mascotXp = newXp
+        // Daily typing automatically drips Ink Drops (10 chars = +1 墨滴) for the Summit camp
+        val totalChars = prefs.summitTypingCharBucket + points
+        if (totalChars >= 10) {
+            prefs.summitInkDrops += totalChars / 10
+            prefs.summitTypingCharBucket = totalChars % 10
+        } else {
+            prefs.summitTypingCharBucket = totalChars
+        }
         val newStage = MascotPet.stageForXp(newXp)
         if (::mascotView.isInitialized) {
             mascotView.evolutionLevel = newStage.level

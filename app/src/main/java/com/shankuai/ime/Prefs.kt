@@ -52,6 +52,22 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getInt(KEY_MASCOT_XP, 0)
         set(value) = sp.edit().putInt(KEY_MASCOT_XP, value.coerceAtLeast(0)).apply()
 
+    var summitInkDrops: Int
+        get() = sp.getInt(KEY_INK_DROPS, 0)
+        set(value) = sp.edit().putInt(KEY_INK_DROPS, value.coerceAtLeast(0)).apply()
+
+    var summitBestStrawberries: Int
+        get() = sp.getInt(KEY_BEST_STRAWBERRIES, 0)
+        set(value) = sp.edit().putInt(KEY_BEST_STRAWBERRIES, value.coerceIn(0, 12)).apply()
+
+    var summitClears: Int
+        get() = sp.getInt(KEY_SUMMIT_CLEARS, 0)
+        set(value) = sp.edit().putInt(KEY_SUMMIT_CLEARS, value.coerceAtLeast(0)).apply()
+
+    var summitTypingCharBucket: Int
+        get() = sp.getInt(KEY_INK_CHAR_BUCKET, 0)
+        set(value) = sp.edit().putInt(KEY_INK_CHAR_BUCKET, value.coerceAtLeast(0)).apply()
+
     var mascotQuoteIntervalSec: Int
         get() = com.shankuai.ime.core.MascotQuotes.normalizeInterval(
             sp.getInt(KEY_QUOTE_INTERVAL, com.shankuai.ime.core.MascotQuotes.DEFAULT_INTERVAL_SECONDS)
@@ -157,6 +173,10 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_QUICK_PHRASES = "quick_phrases"
         const val KEY_DICT_COUNT = "dict_entry_count"
         const val KEY_MASCOT_XP = "mascot_xp"
+        const val KEY_INK_DROPS = "summit_ink_drops"
+        const val KEY_BEST_STRAWBERRIES = "summit_best_strawberries"
+        const val KEY_SUMMIT_CLEARS = "summit_clears"
+        const val KEY_INK_CHAR_BUCKET = "summit_ink_char_bucket"
         const val KEY_QUOTE_INTERVAL = "mascot_quote_interval"
         const val KEY_IDLE_GREETING = "mascot_idle_greeting"
         const val KEY_DRAG_QUOTES = "mascot_drag_quotes"

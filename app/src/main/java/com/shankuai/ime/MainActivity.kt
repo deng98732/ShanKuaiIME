@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private enum class Tab(val label: String) {
         HOME("概览"),
         STYLE("外观"),
+        SUMMIT("登顶"),
         PHRASES("短语"),
         QUOTES("语录"),
         DICT("词库"),
@@ -246,6 +247,7 @@ class MainActivity : Activity() {
         when (currentTab) {
             Tab.HOME -> buildHomeTab(content, ver.versionName, prevTrialText, prevSelStart, prevSelEnd)
             Tab.STYLE -> buildStyleTab(content)
+            Tab.SUMMIT -> buildSummitTab(content)
             Tab.PHRASES -> buildPhrasesTab(content)
             Tab.QUOTES -> buildQuotesTab(content)
             Tab.DICT -> buildDictTab(content)
@@ -571,6 +573,122 @@ class MainActivity : Activity() {
             })
         })
         content.addView(bounceCard)
+    }
+
+    private fun buildSummitTab(content: LinearLayout) {
+        val headerCard = makeCard()
+        val hudText = TextView(this).apply {
+            text = "🍓 0/12  ·  🏁 0/400m  ·  💧 ${prefs.summitInkDrops} 墨滴"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextColor(ink)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        headerCard.addView(hudText)
+
+        val gameView = SummitGameView(this).apply {
+            evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(250)
+            )
+            listener = object : SummitGameView.Listener {
+                override fun onHudUpdate(strawberries: Int, total: Int, meters: Int, reachedSummit: Boolean) {
+                    hudText.text = "🍓 $strawberries/$total  ·  🏁 $meters/400m  ·  💧 ${prefs.summitInkDrops} 墨滴"
+                }
+
+                override fun onStrawberryCollected(count: Int) {
+                    prefs.summitInkDrops += 5
+                    if (count > prefs.summitBestStrawberries) {
+                        prefs.summitBestStrawberries = count
+                    }
+                }
+
+                override fun onSummitReached(strawberries: Int, deaths: Int) {
+                    prefs.summitClears += 1
+                    prefs.summitInkDrops += 30
+                    if (strawberries > prefs.summitBestStrawberries) {
+                        prefs.summitBestStrawberries = strawberries
+                    }
+                    Toast.makeText(
+                        this@MainActivity,
+                        "登顶成功！奖励 +30 墨滴（历史最佳 $strawberries/12 🍓）",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+        headerCard.addView(gameView)
+
+        val ctrlRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        ctrlRow.addView(TextView(this).apply {
+            text = "跳跃 (二段跳)"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(ink)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(14), dp(12), dp(14))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(navBg)
+                setStroke(dp(1), borderCol)
+            }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f).apply {
+                marginEnd = dp(8)
+            }
+            setOnClickListener { gameView.jump() }
+        })
+        ctrlRow.addView(TextView(this).apply {
+            text = "冲刺 💨"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(cardBg)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(14), dp(12), dp(14))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(accent)
+            }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply {
+                marginEnd = dp(8)
+            }
+            setOnClickListener { gameView.dash() }
+        })
+        ctrlRow.addView(TextView(this).apply {
+            text = "↺"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(softPeachInk)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(softPeach)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { gameView.restart() }
+        })
+        headerCard.addView(ctrlRow)
+        content.addView(headerCard)
+
+        val statsCard = makeCard()
+        statsCard.addView(sectionTitle("第一章 · 暖灯山脚（Phase 1）"))
+        statsCard.addView(TextView(this).apply {
+            text = "历史最高草莓：${prefs.summitBestStrawberries}/12 🍓  ·  登顶次数：${prefs.summitClears}\n平时聊天每输入 10 个字自动掉落 1 滴墨滴，用于后续章节与山屋营地装扮。"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(muted)
+            setLineSpacing(dp(3).toFloat(), 1f)
+        })
+        content.addView(statsCard)
     }
 
     private fun buildPhrasesTab(content: LinearLayout) {
