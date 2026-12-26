@@ -1,8 +1,8 @@
 {
-  "versionCode": 19,
-  "versionName": "2.0.1",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.0.1/ShanKuaiIME-v2.0.1-release.apk",
-  "changelog": "修复弹出输入法时两侧短暂出现白条的问题（锁定 scaleX=1.0 与 alpha=1.0，仅纵向弹性运动）；设置页「外观」新增弹跳幅度（0%-100%）与弹跳时长（200ms-700ms）滑杆及实时试弹预览",
-  "sha256": "7e87c28bf5f8b28c42c51a59f88af91801722f4ea384b0a20b8ddafe6e9c76e1",
+  "versionCode": 20,
+  "versionName": "2.1.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.1.0/ShanKuaiIME-v2.1.0-release.apk",
+  "changelog": "上线《山快登顶》Phase 1（设置页顶部新增「登顶」标签）：致敬《Celeste》暖灯山脚 16-bit 像素星空/落雪/木屋/弹簧云；支持土狼时间、跳跃缓冲、二段跳与冲刺残影；12 颗隐藏草莓收集 + 登顶像素对话框结算；平时聊天每 10 字自动掉落 1 滴墨滴",
+  "sha256": "685b8c19825de952eae9e001fa6d2b6f85faef132bbdb2a5f8c67f6380ee0c40",
   "forceUpdate": false
 }
