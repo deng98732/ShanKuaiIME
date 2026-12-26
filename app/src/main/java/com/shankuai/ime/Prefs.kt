@@ -76,6 +76,17 @@ class Prefs(context: Context) : WordFreqStore {
     fun totalCollectedStrawberries(): Int =
         (1..3).sumOf { getChapterBestStrawberries(it) }
 
+    var campUnlockedCsv: String
+        get() = sp.getString(KEY_CAMP_UNLOCKED, "").orEmpty()
+        set(value) = sp.edit().putString(KEY_CAMP_UNLOCKED, value).apply()
+
+    fun unlockedCampItems(): Set<String> =
+        com.shankuai.ime.core.CampDecor.parseUnlocked(campUnlockedCsv)
+
+    fun saveUnlockedCampItems(ids: Set<String>) {
+        campUnlockedCsv = com.shankuai.ime.core.CampDecor.serializeUnlocked(ids)
+    }
+
     var summitClears: Int
         get() = sp.getInt(KEY_SUMMIT_CLEARS, 0)
         set(value) = sp.edit().putInt(KEY_SUMMIT_CLEARS, value.coerceAtLeast(0)).apply()
@@ -193,6 +204,7 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_BEST_STRAWBERRIES = "summit_best_strawberries"
         const val KEY_SUMMIT_CLEARS = "summit_clears"
         const val KEY_INK_CHAR_BUCKET = "summit_ink_char_bucket"
+        const val KEY_CAMP_UNLOCKED = "summit_camp_unlocked"
         const val KEY_QUOTE_INTERVAL = "mascot_quote_interval"
         const val KEY_IDLE_GREETING = "mascot_idle_greeting"
         const val KEY_DRAG_QUOTES = "mascot_drag_quotes"

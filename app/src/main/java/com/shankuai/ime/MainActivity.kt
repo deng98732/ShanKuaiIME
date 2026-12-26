@@ -24,6 +24,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.shankuai.ime.core.BouncePolicy
+import com.shankuai.ime.core.CampDecor
 import com.shankuai.ime.core.MascotPet
 import com.shankuai.ime.core.MascotQuotes
 import com.shankuai.ime.core.QuickPhrases
@@ -838,6 +839,86 @@ class MainActivity : Activity() {
             setTextColor(muted)
         })
         content.addView(albumCard)
+
+        // Phase 4: Cozy Mountain Cabin Camp + Ink Drop unlocks + Pixel Dialogue
+        val campCard = makeCard()
+        val campTitle = sectionTitle("🏕 暖夜山屋营地（💧 ${prefs.summitInkDrops} 墨滴 · 点画面换语录）")
+        campCard.addView(campTitle)
+
+        val quoteCfg = prefs.getMascotQuotesConfig()
+        val allCampQuotes = buildList {
+            add("再翻过前面那座绯云崖，我们就到山顶啦！")
+            addAll(MascotQuotes.linesForMood(quoteCfg, MascotQuotes.Mood.JOY))
+            addAll(MascotQuotes.linesForMood(quoteCfg, MascotQuotes.Mood.FUN))
+            addAll(MascotQuotes.linesForMood(quoteCfg, MascotQuotes.Mood.SAD))
+        }
+        var quoteIdx = 0
+        val campView = CampView(this).apply {
+            unlockedIds = prefs.unlockedCampItems()
+            evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
+            dialogueText = allCampQuotes[0]
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(175)
+            ).apply { bottomMargin = dp(10) }
+            setOnClickListener {
+                quoteIdx = (quoteIdx + 1) % allCampQuotes.size
+                dialogueText = allCampQuotes[quoteIdx]
+            }
+        }
+        campCard.addView(campView)
+
+        val decorGrid = GridLayout(this).apply {
+            columnCount = 2
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        CampDecor.Item.values().forEach { item ->
+            val owned = item.id in prefs.unlockedCampItems()
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(9), dp(11), dp(9))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(11).toFloat()
+                    setColor(if (owned) greenBg else navBg)
+                    setStroke(dp(1), if (owned) greenInk else borderCol)
+                }
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                }
+                addView(TextView(this@MainActivity).apply {
+                    text = if (owned) "${item.label} ✓" else "${item.label} · 💧${item.costInk}"
+                    typeface = FontManager.bold(this@MainActivity)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    setTextColor(if (owned) greenInk else ink)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = item.desc
+                    typeface = tf()
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                    setTextColor(if (owned) greenInk else muted)
+                })
+                setOnClickListener {
+                    val res = CampDecor.tryUnlock(item, prefs.summitInkDrops, prefs.unlockedCampItems())
+                    if (res.success) {
+                        prefs.summitInkDrops = res.remainingInk
+                        prefs.saveUnlockedCampItems(res.unlocked)
+                        Toast.makeText(this@MainActivity, "已点亮「${item.label}」！", Toast.LENGTH_SHORT).show()
+                        buildUi()
+                    } else if (item.id !in prefs.unlockedCampItems()) {
+                        Toast.makeText(this@MainActivity, "墨滴不足哦，多打字或摘草莓攒一攒~", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            decorGrid.addView(tile)
+        }
+        campCard.addView(decorGrid)
+        content.addView(campCard)
     }
 
     private fun buildPhrasesTab(content: LinearLayout) {
