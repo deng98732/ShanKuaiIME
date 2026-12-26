@@ -69,6 +69,24 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getBoolean(KEY_DRAG_QUOTES, true)
         set(value) = sp.edit().putBoolean(KEY_DRAG_QUOTES, value).apply()
 
+    var bounceAmplitudePercent: Int
+        get() = com.shankuai.ime.core.BouncePolicy.clampAmplitude(
+            sp.getInt(KEY_BOUNCE_AMP, com.shankuai.ime.core.BouncePolicy.DEFAULT_AMPLITUDE_PERCENT)
+        )
+        set(value) = sp.edit().putInt(
+            KEY_BOUNCE_AMP,
+            com.shankuai.ime.core.BouncePolicy.clampAmplitude(value)
+        ).apply()
+
+    var bounceDurationMs: Int
+        get() = com.shankuai.ime.core.BouncePolicy.clampDurationMs(
+            sp.getInt(KEY_BOUNCE_DUR, com.shankuai.ime.core.BouncePolicy.DEFAULT_DURATION_MS)
+        )
+        set(value) = sp.edit().putInt(
+            KEY_BOUNCE_DUR,
+            com.shankuai.ime.core.BouncePolicy.clampDurationMs(value)
+        ).apply()
+
     var mascotQuotesJoyRaw: String
         get() = sp.getString(KEY_QUOTES_JOY, null)
             ?: com.shankuai.ime.core.MascotQuotes.serializeLines(com.shankuai.ime.core.MascotQuotes.DEFAULT_JOY)
@@ -142,6 +160,8 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_QUOTE_INTERVAL = "mascot_quote_interval"
         const val KEY_IDLE_GREETING = "mascot_idle_greeting"
         const val KEY_DRAG_QUOTES = "mascot_drag_quotes"
+        const val KEY_BOUNCE_AMP = "bounce_amplitude_pct"
+        const val KEY_BOUNCE_DUR = "bounce_duration_ms"
         const val KEY_QUOTES_JOY = "mascot_quotes_joy"
         const val KEY_QUOTES_ANGRY = "mascot_quotes_angry"
         const val KEY_QUOTES_SAD = "mascot_quotes_sad"

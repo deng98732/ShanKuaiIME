@@ -19,9 +19,11 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.shankuai.ime.core.BouncePolicy
 import com.shankuai.ime.core.MascotPet
 import com.shankuai.ime.core.MascotQuotes
 import com.shankuai.ime.core.QuickPhrases
@@ -452,6 +454,123 @@ class MainActivity : Activity() {
             prefs.showHintDigits = checked
         })
         content.addView(styleCard)
+
+        // Vertical-only entrance bounce tuning card
+        val bounceCard = makeCard()
+        bounceCard.addView(sectionTitle("弹出纵向弹跳参数（锁定满宽，无两侧白条）"))
+
+        val previewBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(navBg)
+                setStroke(dp(1), borderCol)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+        }
+        previewBar.addView(MascotView(this).apply {
+            evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
+            setBackdropColor(navBg)
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(28)).apply { marginEnd = dp(8) }
+        })
+        previewBar.addView(TextView(this).apply {
+            text = "纵向弹跳预览条"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(ink)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        fun playPreview() {
+            val amp = prefs.bounceAmplitudePercent
+            val dur = prefs.bounceDurationMs.toLong()
+            if (amp <= 0) {
+                previewBar.translationY = 0f
+                previewBar.scaleY = 1f
+                return
+            }
+            val d = resources.displayMetrics.density
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = dur
+                addUpdateListener { va ->
+                    val f = BouncePolicy.sample(va.animatedValue as Float, amp)
+                    previewBar.pivotX = previewBar.width * 0.5f
+                    previewBar.pivotY = previewBar.height.toFloat()
+                    previewBar.translationY = f.translationYDp * d * 0.55f
+                    previewBar.scaleX = f.scaleX
+                    previewBar.scaleY = f.scaleY
+                    previewBar.alpha = f.alpha
+                }
+                start()
+            }
+        }
+
+        previewBar.addView(TextView(this).apply {
+            text = "试弹一下"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(cardBg)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(accent)
+            }
+            setOnClickListener { playPreview() }
+        })
+        bounceCard.addView(previewBar)
+
+        val ampLabel = TextView(this).apply {
+            text = "弹跳幅度：${if (prefs.bounceAmplitudePercent == 0) "关闭" else "${prefs.bounceAmplitudePercent}%"}"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextColor(ink)
+        }
+        bounceCard.addView(ampLabel)
+        bounceCard.addView(SeekBar(this).apply {
+            max = 100
+            progress = prefs.bounceAmplitudePercent
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val v = BouncePolicy.clampAmplitude(progress)
+                    prefs.bounceAmplitudePercent = v
+                    ampLabel.text = "弹跳幅度：${if (v == 0) "关闭" else "$v%"}"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    playPreview()
+                }
+            })
+        })
+
+        val durLabel = TextView(this).apply {
+            text = "弹跳时长：${prefs.bounceDurationMs}ms"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, 0)
+        }
+        bounceCard.addView(durLabel)
+        bounceCard.addView(SeekBar(this).apply {
+            max = BouncePolicy.MAX_DURATION_MS - BouncePolicy.MIN_DURATION_MS
+            progress = prefs.bounceDurationMs - BouncePolicy.MIN_DURATION_MS
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val v = BouncePolicy.clampDurationMs(BouncePolicy.MIN_DURATION_MS + progress)
+                    prefs.bounceDurationMs = v
+                    durLabel.text = "弹跳时长：${v}ms"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    playPreview()
+                }
+            })
+        })
+        content.addView(bounceCard)
     }
 
     private fun buildPhrasesTab(content: LinearLayout) {

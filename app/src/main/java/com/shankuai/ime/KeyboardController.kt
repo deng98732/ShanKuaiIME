@@ -16,6 +16,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.shankuai.ime.core.BouncePolicy
 import com.shankuai.ime.core.Candidate
 import com.shankuai.ime.core.ClipboardHistory
 import com.shankuai.ime.core.InputStateMachine
@@ -380,49 +381,29 @@ class KeyboardController(
         }
     }
 
-    /** Clearly visible pudding/jelly spring-in when opening the keyboard (440ms). */
+    /** Pure vertical-only entrance bounce using [BouncePolicy] (never shrinks scaleX or alpha). */
     private fun playJellyEntrance() {
         if (!::rootLayout.isInitialized) return
         rootLayout.animate().cancel()
+        val amp = prefs.bounceAmplitudePercent
+        val dur = prefs.bounceDurationMs.toLong()
+        if (amp <= 0) {
+            rootLayout.translationY = 0f
+            rootLayout.scaleX = 1f
+            rootLayout.scaleY = 1f
+            rootLayout.alpha = 1f
+            return
+        }
         val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 440L
+            duration = dur
             addUpdateListener { va ->
-                val t = va.animatedValue as Float
-                val ty: Float
-                val sx: Float
-                val sy: Float
-                when {
-                    t < 0.38f -> {
-                        val u = t / 0.38f
-                        ty = dp(36) * (1f - u) - dp(7) * u
-                        sx = 0.92f + (1.05f - 0.92f) * u
-                        sy = 1.14f + (0.89f - 1.14f) * u
-                    }
-                    t < 0.62f -> {
-                        val u = (t - 0.38f) / 0.24f
-                        ty = -dp(7) + dp(9) * u
-                        sx = 1.05f + (0.97f - 1.05f) * u
-                        sy = 0.89f + (1.05f - 0.89f) * u
-                    }
-                    t < 0.82f -> {
-                        val u = (t - 0.62f) / 0.20f
-                        ty = dp(2) - dp(3) * u
-                        sx = 0.97f + (1.01f - 0.97f) * u
-                        sy = 1.05f + (0.985f - 1.05f) * u
-                    }
-                    else -> {
-                        val u = (t - 0.82f) / 0.18f
-                        ty = -dp(1) * (1f - u)
-                        sx = 1.01f + (1.0f - 1.01f) * u
-                        sy = 0.985f + (1.0f - 0.985f) * u
-                    }
-                }
+                val f = BouncePolicy.sample(va.animatedValue as Float, amp)
                 rootLayout.pivotX = rootLayout.width * 0.5f
                 rootLayout.pivotY = rootLayout.height.toFloat()
-                rootLayout.translationY = ty
-                rootLayout.scaleX = sx
-                rootLayout.scaleY = sy
-                rootLayout.alpha = (0.76f + 0.24f * (t / 0.35f).coerceAtMost(1f))
+                rootLayout.translationY = f.translationYDp * density
+                rootLayout.scaleX = f.scaleX
+                rootLayout.scaleY = f.scaleY
+                rootLayout.alpha = f.alpha
             }
         }
         anim.start()

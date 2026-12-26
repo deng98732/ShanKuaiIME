@@ -26,5 +26,6 @@
 | 纯逻辑放 `com.shankuai.ime.core` 并附 JUnit 单测 | `testDebugUnitTest` + `app/src/test/java/com/shankuai/ime/core/` | Test |
 | `ShanKuaiInputMethodService` 零网络调用 | 包隔离（`updater` 仅在 `MainActivity` 导入） | Architecture |
 | 退格连删不销毁退格键 View | `InputStateMachine` 仅返回 `TOP_BAR` + `RepeatTimerController` generation 校验 | Architecture / Test |
+| 根键盘弹入动画锁定 `scaleX == 1.0` 与 `alpha == 1.0`（杜绝两侧闪白条） | `BouncePolicy` + `BouncePolicyTest` | Architecture / Test |
 | 发版顺序（先上传 APK 再推 `version.json`） | `scripts/release.ps1` 结尾输出 checklist | Doc / Rule（判断边界） |
 | 设计与 `/in-your-own-words` 先预览确认再编码 | `AGENTS.md`（对话轮次边界，无法由编译器或测试拦截） | Doc / Rule（判断边界） |
