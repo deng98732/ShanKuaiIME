@@ -21,6 +21,7 @@ import com.shankuai.ime.core.ClipboardHistory
 import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.InputTypePolicy
 import com.shankuai.ime.core.MascotPet
+import com.shankuai.ime.core.MascotQuotes
 import com.shankuai.ime.core.PinyinEngine
 import com.shankuai.ime.core.RepeatTimerController
 import com.shankuai.ime.core.Scheduler
@@ -98,18 +99,93 @@ class KeyboardController(
 
     private var isToolbarExpanded = false
     private var bubblePhraseIdx = 0
-    private val bubblePhrases = listOf("快点我，哼！", "哼，不理我吗", "工具藏我这呢~", "戳一下嘛")
+    private var physicsRunning = false
+    private var mascotVx = 0f
+    private var mascotVy = 0f
+    private var lastPhysicsMs = 0L
+    private val physicsStepRunnable = object : Runnable {
+        override fun run() {
+            if (!physicsRunning || !::mascotView.isInitialized || !::topBarWrapper.isInitialized) return
+            val now = android.os.SystemClock.uptimeMillis()
+            val dt = ((now - lastPhysicsMs).coerceIn(8L, 32L)) / 1000f
+            lastPhysicsMs = now
+
+            val maxTx = (topBarWrapper.width - mascotView.width - dp(12)).coerceAtLeast(0).toFloat()
+            val minTx = 0f
+            var tx = mascotView.translationX + mascotVx * dt
+            var ty = mascotView.translationY + mascotVy * dt
+            val gravity = dp(900).toFloat()
+            mascotVy += gravity * dt
+
+            // Bounce off left/right edges of toolbar
+            if (tx < minTx) {
+                tx = minTx
+                if (kotlin.math.abs(mascotVx) > dp(120)) {
+                    onMascotWallHit(MascotView.Mood.ANGRY)
+                }
+                mascotVx = -mascotVx * 0.56f
+            } else if (tx > maxTx) {
+                tx = maxTx
+                if (kotlin.math.abs(mascotVx) > dp(120)) {
+                    onMascotWallHit(MascotView.Mood.DIZZY)
+                }
+                mascotVx = -mascotVx * 0.56f
+            }
+
+            // Soft ceiling
+            val minTy = -dp(26).toFloat()
+            if (ty < minTy) {
+                ty = minTy
+                mascotVy = -mascotVy * 0.35f
+            }
+
+            // Ground landing with Q-bounce squash
+            if (ty >= 0f) {
+                ty = 0f
+                if (mascotVy > dp(150)) {
+                    mascotVy = -mascotVy * 0.45f
+                    mascotView.triggerSquash()
+                } else {
+                    mascotVy = 0f
+                }
+                mascotVx *= 0.90f
+            }
+
+            mascotView.translationX = tx
+            mascotView.translationY = ty
+
+            val moving = kotlin.math.abs(mascotVx) > 6f || kotlin.math.abs(mascotVy) > 6f || ty < -0.5f
+            if (moving) {
+                handler.postDelayed(this, 16L)
+            } else {
+                physicsRunning = false
+                mascotVx = 0f
+                mascotVy = 0f
+                // Gently keep resting pose at floor
+                mascotView.translationY = 0f
+            }
+        }
+    }
+
     private val showBubbleRunnable = object : Runnable {
         override fun run() {
             if (!canShowPeriodicBubble()) return
-            val msg = bubblePhrases[bubblePhraseIdx % bubblePhrases.size]
-            bubblePhraseIdx++
+            val cfg = prefs.getMascotQuotesConfig()
+            if (cfg.intervalSeconds <= 0 || !cfg.enableIdleGreeting) return
+            val msg = MascotQuotes.pick(cfg, MascotQuotes.Mood.FUN, bubblePhraseIdx++)
             showMascotBubble(msg, autoHideMs = 2600L)
             scheduleNextBubble()
         }
     }
     private val hideBubbleRunnable = Runnable {
         hideMascotBubble(animated = true)
+    }
+
+    private fun onMascotWallHit(eyeMood: MascotView.Mood) {
+        val cfg = prefs.getMascotQuotesConfig()
+        if (!cfg.enableDragQuotes) return
+        mascotView.setExpression(eyeMood, resetAfterMs = 1100L)
+        showMascotBubble(MascotQuotes.pick(cfg, MascotQuotes.Mood.ANGRY, bubblePhraseIdx++), autoHideMs = 1800L)
     }
 
     private val density = context.resources.displayMetrics.density
@@ -179,14 +255,12 @@ class KeyboardController(
         mascotView = MascotView(context).apply {
             evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
             setBackdropColor(theme.barBg)
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(40)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(42)).apply {
                 marginEnd = dp(4)
                 gravity = android.view.Gravity.BOTTOM
             }
-            contentDescription = "点击展开或收起功能栏"
-            setOnClickListener {
-                onMascotTapped()
-            }
+            contentDescription = "点击展开或收起功能栏，按住可拖动甩动"
+            attachMascotDragAndTap(this)
         }
 
         val rightSlot = FrameLayout(context).apply {
@@ -306,22 +380,130 @@ class KeyboardController(
         }
     }
 
-    /** Subtle jelly spring-in when the keyboard pops up (restrained, not exaggerated). */
+    /** Clearly visible pudding/jelly spring-in when opening the keyboard (440ms). */
     private fun playJellyEntrance() {
         if (!::rootLayout.isInitialized) return
         rootLayout.animate().cancel()
-        rootLayout.pivotX = rootLayout.width * 0.5f
-        rootLayout.pivotY = rootLayout.height.toFloat()
-        rootLayout.translationY = dp(16).toFloat()
-        rootLayout.scaleY = 0.94f
-        rootLayout.alpha = 0.92f
-        rootLayout.animate()
-            .translationY(0f)
-            .scaleY(1f)
-            .alpha(1f)
-            .setDuration(260L)
-            .setInterpolator(android.view.animation.OvershootInterpolator(1.05f))
-            .start()
+        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 440L
+            addUpdateListener { va ->
+                val t = va.animatedValue as Float
+                val ty: Float
+                val sx: Float
+                val sy: Float
+                when {
+                    t < 0.38f -> {
+                        val u = t / 0.38f
+                        ty = dp(36) * (1f - u) - dp(7) * u
+                        sx = 0.92f + (1.05f - 0.92f) * u
+                        sy = 1.14f + (0.89f - 1.14f) * u
+                    }
+                    t < 0.62f -> {
+                        val u = (t - 0.38f) / 0.24f
+                        ty = -dp(7) + dp(9) * u
+                        sx = 1.05f + (0.97f - 1.05f) * u
+                        sy = 0.89f + (1.05f - 0.89f) * u
+                    }
+                    t < 0.82f -> {
+                        val u = (t - 0.62f) / 0.20f
+                        ty = dp(2) - dp(3) * u
+                        sx = 0.97f + (1.01f - 0.97f) * u
+                        sy = 1.05f + (0.985f - 1.05f) * u
+                    }
+                    else -> {
+                        val u = (t - 0.82f) / 0.18f
+                        ty = -dp(1) * (1f - u)
+                        sx = 1.01f + (1.0f - 1.01f) * u
+                        sy = 0.985f + (1.0f - 0.985f) * u
+                    }
+                }
+                rootLayout.pivotX = rootLayout.width * 0.5f
+                rootLayout.pivotY = rootLayout.height.toFloat()
+                rootLayout.translationY = ty
+                rootLayout.scaleX = sx
+                rootLayout.scaleY = sy
+                rootLayout.alpha = (0.76f + 0.24f * (t / 0.35f).coerceAtMost(1f))
+            }
+        }
+        anim.start()
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun attachMascotDragAndTap(view: MascotView) {
+        val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        var downRawX = 0f
+        var downRawY = 0f
+        var startTx = 0f
+        var startTy = 0f
+        var lastRawX = 0f
+        var lastRawY = 0f
+        var lastMs = 0L
+        var isDragging = false
+
+        view.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    physicsRunning = false
+                    handler.removeCallbacks(physicsStepRunnable)
+                    downRawX = ev.rawX
+                    downRawY = ev.rawY
+                    lastRawX = ev.rawX
+                    lastRawY = ev.rawY
+                    startTx = v.translationX
+                    startTy = v.translationY
+                    lastMs = android.os.SystemClock.uptimeMillis()
+                    mascotVx = 0f
+                    mascotVy = 0f
+                    isDragging = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val totalDx = ev.rawX - downRawX
+                    val totalDy = ev.rawY - downRawY
+                    if (!isDragging && kotlin.math.hypot(totalDx, totalDy) > touchSlop) {
+                        isDragging = true
+                        view.setExpression(MascotView.Mood.DIZZY, resetAfterMs = 0L)
+                        val cfg = prefs.getMascotQuotesConfig()
+                        if (cfg.enableDragQuotes) {
+                            showMascotBubble("哇，被拎起来了！", autoHideMs = 1500L)
+                        }
+                    }
+                    if (isDragging) {
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val dt = ((now - lastMs).coerceAtLeast(8L)) / 1000f
+                        val maxTx = (topBarWrapper.width - v.width - dp(12)).coerceAtLeast(0).toFloat()
+                        v.translationX = (startTx + totalDx).coerceIn(0f, maxTx)
+                        v.translationY = (startTy + totalDy).coerceIn(-dp(28).toFloat(), dp(2).toFloat())
+                        mascotVx = ((ev.rawX - lastRawX) / dt) * 0.72f
+                        mascotVy = ((ev.rawY - lastRawY) / dt) * 0.72f
+                        lastRawX = ev.rawX
+                        lastRawY = ev.rawY
+                        lastMs = now
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (!isDragging) {
+                        onMascotTapped()
+                    } else {
+                        val speed = kotlin.math.hypot(mascotVx, mascotVy)
+                        val cfg = prefs.getMascotQuotesConfig()
+                        if (speed > dp(160) && cfg.enableDragQuotes) {
+                            view.setExpression(MascotView.Mood.HAPPY, resetAfterMs = 900L)
+                            showMascotBubble(MascotQuotes.pick(cfg, MascotQuotes.Mood.FUN, bubblePhraseIdx++), autoHideMs = 1800L)
+                        } else {
+                            view.setExpression(MascotView.Mood.IDLE, resetAfterMs = 0L)
+                        }
+                        physicsRunning = true
+                        lastPhysicsMs = android.os.SystemClock.uptimeMillis()
+                        handler.post(physicsStepRunnable)
+                    }
+                    isDragging = false
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun awardMascotXp(points: Int) {
@@ -372,6 +554,8 @@ class KeyboardController(
 
     private fun cancelAllTransient() {
         timers.cancelAll()
+        physicsRunning = false
+        handler.removeCallbacks(physicsStepRunnable)
         handler.removeCallbacks(showBubbleRunnable)
         handler.removeCallbacks(hideBubbleRunnable)
         hideMascotBubble(animated = false)
@@ -381,7 +565,10 @@ class KeyboardController(
     }
 
     private fun canShowPeriodicBubble(): Boolean {
+        val cfg = prefs.getMascotQuotesConfig()
         return ::mascotBubble.isInitialized &&
+            cfg.intervalSeconds > 0 &&
+            cfg.enableIdleGreeting &&
             !isToolbarExpanded &&
             !state.hasComposing &&
             state.nextWordSuggestions.isEmpty() &&
@@ -391,7 +578,9 @@ class KeyboardController(
 
     private fun scheduleNextBubble(initialDelayMs: Long? = null) {
         handler.removeCallbacks(showBubbleRunnable)
-        val delay = initialDelayMs ?: (5200L + kotlin.random.Random.nextLong(2600L))
+        val intervalMs = prefs.getMascotQuotesConfig().intervalSeconds * 1000L
+        if (intervalMs <= 0L) return
+        val delay = initialDelayMs ?: intervalMs
         handler.postDelayed(showBubbleRunnable, delay)
     }
 

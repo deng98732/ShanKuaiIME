@@ -52,6 +52,66 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getInt(KEY_MASCOT_XP, 0)
         set(value) = sp.edit().putInt(KEY_MASCOT_XP, value.coerceAtLeast(0)).apply()
 
+    var mascotQuoteIntervalSec: Int
+        get() = com.shankuai.ime.core.MascotQuotes.normalizeInterval(
+            sp.getInt(KEY_QUOTE_INTERVAL, com.shankuai.ime.core.MascotQuotes.DEFAULT_INTERVAL_SECONDS)
+        )
+        set(value) = sp.edit().putInt(
+            KEY_QUOTE_INTERVAL,
+            com.shankuai.ime.core.MascotQuotes.normalizeInterval(value)
+        ).apply()
+
+    var mascotIdleGreeting: Boolean
+        get() = sp.getBoolean(KEY_IDLE_GREETING, true)
+        set(value) = sp.edit().putBoolean(KEY_IDLE_GREETING, value).apply()
+
+    var mascotDragQuotes: Boolean
+        get() = sp.getBoolean(KEY_DRAG_QUOTES, true)
+        set(value) = sp.edit().putBoolean(KEY_DRAG_QUOTES, value).apply()
+
+    var mascotQuotesJoyRaw: String
+        get() = sp.getString(KEY_QUOTES_JOY, null)
+            ?: com.shankuai.ime.core.MascotQuotes.serializeLines(com.shankuai.ime.core.MascotQuotes.DEFAULT_JOY)
+        set(value) = sp.edit().putString(KEY_QUOTES_JOY, value).apply()
+
+    var mascotQuotesAngryRaw: String
+        get() = sp.getString(KEY_QUOTES_ANGRY, null)
+            ?: com.shankuai.ime.core.MascotQuotes.serializeLines(com.shankuai.ime.core.MascotQuotes.DEFAULT_ANGRY)
+        set(value) = sp.edit().putString(KEY_QUOTES_ANGRY, value).apply()
+
+    var mascotQuotesSadRaw: String
+        get() = sp.getString(KEY_QUOTES_SAD, null)
+            ?: com.shankuai.ime.core.MascotQuotes.serializeLines(com.shankuai.ime.core.MascotQuotes.DEFAULT_SAD)
+        set(value) = sp.edit().putString(KEY_QUOTES_SAD, value).apply()
+
+    var mascotQuotesFunRaw: String
+        get() = sp.getString(KEY_QUOTES_FUN, null)
+            ?: com.shankuai.ime.core.MascotQuotes.serializeLines(com.shankuai.ime.core.MascotQuotes.DEFAULT_FUN)
+        set(value) = sp.edit().putString(KEY_QUOTES_FUN, value).apply()
+
+    fun getMascotQuotesConfig(): com.shankuai.ime.core.MascotQuotes.Config =
+        com.shankuai.ime.core.MascotQuotes.Config(
+            joy = com.shankuai.ime.core.MascotQuotes.parseLines(
+                mascotQuotesJoyRaw,
+                com.shankuai.ime.core.MascotQuotes.DEFAULT_JOY
+            ),
+            angry = com.shankuai.ime.core.MascotQuotes.parseLines(
+                mascotQuotesAngryRaw,
+                com.shankuai.ime.core.MascotQuotes.DEFAULT_ANGRY
+            ),
+            sad = com.shankuai.ime.core.MascotQuotes.parseLines(
+                mascotQuotesSadRaw,
+                com.shankuai.ime.core.MascotQuotes.DEFAULT_SAD
+            ),
+            funLines = com.shankuai.ime.core.MascotQuotes.parseLines(
+                mascotQuotesFunRaw,
+                com.shankuai.ime.core.MascotQuotes.DEFAULT_FUN
+            ),
+            intervalSeconds = mascotQuoteIntervalSec,
+            enableIdleGreeting = mascotIdleGreeting,
+            enableDragQuotes = mascotDragQuotes
+        )
+
     fun getQuickPhrases(): List<String> = com.shankuai.ime.core.QuickPhrases.parse(quickPhrasesRaw)
 
     override fun boostWord(word: String) {
@@ -79,6 +139,13 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_QUICK_PHRASES = "quick_phrases"
         const val KEY_DICT_COUNT = "dict_entry_count"
         const val KEY_MASCOT_XP = "mascot_xp"
+        const val KEY_QUOTE_INTERVAL = "mascot_quote_interval"
+        const val KEY_IDLE_GREETING = "mascot_idle_greeting"
+        const val KEY_DRAG_QUOTES = "mascot_drag_quotes"
+        const val KEY_QUOTES_JOY = "mascot_quotes_joy"
+        const val KEY_QUOTES_ANGRY = "mascot_quotes_angry"
+        const val KEY_QUOTES_SAD = "mascot_quotes_sad"
+        const val KEY_QUOTES_FUN = "mascot_quotes_fun"
         const val DEFAULT_DICT_COUNT = 200_000
 
         const val THEME_SYSTEM = "system"

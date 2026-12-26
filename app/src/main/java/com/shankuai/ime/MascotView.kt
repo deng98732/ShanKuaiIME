@@ -36,7 +36,10 @@ class MascotView(context: Context) : View(context) {
         SQUASH,
         HAPPY,
         BLINK,
-        CHOMP
+        CHOMP,
+        ANGRY,
+        SAD,
+        DIZZY
     }
 
     private data class Particle(
@@ -81,6 +84,42 @@ class MascotView(context: Context) : View(context) {
 
     private val crownPaint = Paint().apply {
         color = Color.parseColor(COLOR_SPARKLE)
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val lightLeafPaint = Paint().apply {
+        color = Color.parseColor("#4ADE80")
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val blushPaint = Paint().apply {
+        color = Color.parseColor("#F4A287")
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val capeLightPaint = Paint().apply {
+        color = Color.parseColor("#3F8F79")
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val wingLightPaint = Paint().apply {
+        color = Color.parseColor("#FDE68A")
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val wandStickPaint = Paint().apply {
+        color = Color.parseColor("#78350F")
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val tearPaint = Paint().apply {
+        color = Color.parseColor("#60A5FA")
         style = Paint.Style.FILL
         isAntiAlias = false
     }
@@ -387,6 +426,15 @@ class MascotView(context: Context) : View(context) {
         }
     }
 
+    fun setExpression(newMood: Mood, resetAfterMs: Long = 1400L) {
+        handler.removeCallbacks(resetMoodRunnable)
+        mood = newMood
+        invalidate()
+        if (resetAfterMs > 0L && newMood != Mood.IDLE) {
+            handler.postDelayed(resetMoodRunnable, resetAfterMs)
+        }
+    }
+
     /** Gentle snap back to rest if a touch is cancelled. */
     fun settleToRest() {
         cancelAnimations()
@@ -416,8 +464,8 @@ class MascotView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        // Logical pixel grid: 14 wide x 9 tall (with room above for sprout/crown)
-        val unit = minOf((w - dp(10f)) / 14f, (h - dp(10f)) / 10f).coerceAtLeast(1f)
+        // Logical pixel grid with extra space for wings/cape/crown
+        val unit = minOf((w - dp(10f)) / 18f, (h - dp(8f)) / 12f).coerceAtLeast(1f)
         val spriteW = unit * 14f
         val spriteH = unit * 9f
         val ox = (w - spriteW) * 0.5f
@@ -427,6 +475,23 @@ class MascotView(context: Context) : View(context) {
             val left = ox + x * unit
             val top = oy + y * unit
             canvas.drawRect(left, top, left + pw * unit, top + ph * unit, paint)
+        }
+
+        // Lv.5 golden pixel wings behind body
+        if (evolutionLevel >= 5) {
+            px(-2.2f, 1.0f, 2.5f, 1.2f, wingLightPaint)
+            px(-3.2f, 2.0f, 3.0f, 1.2f, crownPaint)
+            px(-2.0f, 3.1f, 2.0f, 1.0f, wingLightPaint)
+            px(13.7f, 1.0f, 2.5f, 1.2f, wingLightPaint)
+            px(14.2f, 2.0f, 3.0f, 1.2f, crownPaint)
+            px(14.0f, 3.1f, 2.0f, 1.0f, wingLightPaint)
+        }
+
+        // Lv.3+ sage scarf/cape behind legs
+        if (evolutionLevel >= 3) {
+            px(1.6f, 5.3f, 10.8f, 1.5f, sproutPaint)
+            px(0.2f, 5.8f, 1.6f, 1.5f, sproutPaint)
+            px(-0.8f, 6.6f, 1.2f, 1.4f, capeLightPaint)
         }
 
         // Main blocky body (10 x 6)
@@ -449,27 +514,33 @@ class MascotView(context: Context) : View(context) {
         px(8f, 7f, 1.15f, 2f, bodyPaint)
         px(10f, 7f, 1.15f, 2f, bodyPaint)
 
-        // Evolution accessories (Lv.2 sprout, Lv.3+ gold crown, Lv.4+ side halo dots, Lv.5 top gleam)
+        // Distinct evolution accessories for Lv.2..Lv.5
         when {
             evolutionLevel == 2 -> {
-                px(6.6f, -0.4f, 0.8f, 1.4f, sproutPaint)
-                px(5.2f, -1.0f, 1.6f, 0.9f, sproutPaint)
-                px(7.4f, -1.3f, 1.5f, 0.9f, sproutPaint)
+                px(6.5f, -0.8f, 1.0f, 1.8f, sproutPaint)
+                px(4.6f, -1.7f, 2.0f, 1.1f, lightLeafPaint)
+                px(7.4f, -2.1f, 2.0f, 1.1f, sproutPaint)
+                px(2.6f, 4.3f, 1.3f, 0.8f, blushPaint)
+                px(10.1f, 4.3f, 1.3f, 0.8f, blushPaint)
             }
-            evolutionLevel >= 3 -> {
-                px(4.5f, 0.0f, 5f, 1.0f, crownPaint)
-                px(4.5f, -1.0f, 1.1f, 1.0f, crownPaint)
-                px(6.45f, -1.3f, 1.1f, 1.3f, crownPaint)
-                px(8.4f, -1.0f, 1.1f, 1.0f, crownPaint)
+            evolutionLevel == 3 -> {
+                px(2f, 0.9f, 10f, 0.95f, sproutPaint)
+                px(6.3f, 0.8f, 1.4f, 1.15f, crownPaint)
             }
-        }
-        if (evolutionLevel >= 4) {
-            px(-0.8f, 1.2f, 0.8f, 0.8f, crownPaint)
-            px(14.0f, 1.2f, 0.8f, 0.8f, crownPaint)
+            evolutionLevel >= 4 -> {
+                // Big gold 3-point crown + magic wand
+                px(3.5f, -0.2f, 7.0f, 1.2f, crownPaint)
+                px(3.5f, -1.6f, 1.4f, 1.4f, crownPaint)
+                px(6.3f, -2.2f, 1.4f, 2.0f, crownPaint)
+                px(9.1f, -1.6f, 1.4f, 1.4f, crownPaint)
+                px(14.0f, 1.4f, 0.8f, 4.2f, wandStickPaint)
+                px(13.4f, 0.2f, 2.0f, 1.6f, crownPaint)
+            }
         }
         if (evolutionLevel >= 5) {
-            px(2.4f, -1.4f, 0.75f, 0.75f, sproutPaint)
-            px(10.8f, -1.4f, 0.75f, 0.75f, sproutPaint)
+            px(6.5f, -3.6f, 1.1f, 1.1f, wingLightPaint)
+            px(2.0f, -2.6f, 0.9f, 0.9f, crownPaint)
+            px(11.2f, -2.6f, 0.9f, 0.9f, crownPaint)
         }
 
         // Eyes & mouth by mood
@@ -494,6 +565,30 @@ class MascotView(context: Context) : View(context) {
                 px(8.6f, 2.8f, 0.55f, 0.55f, eyePaint)
                 px(9.1f, 2.3f, 0.65f, 0.55f, eyePaint)
                 px(9.7f, 2.8f, 0.55f, 0.55f, eyePaint)
+            }
+            Mood.ANGRY -> {
+                px(3.6f, 2.3f, 1.0f, 0.7f, eyePaint)
+                px(4.5f, 2.9f, 1.0f, 1.1f, eyePaint)
+                px(9.4f, 2.3f, 1.0f, 0.7f, eyePaint)
+                px(8.5f, 2.9f, 1.0f, 1.1f, eyePaint)
+            }
+            Mood.SAD -> {
+                px(3.8f, 3.2f, 1.5f, 0.6f, eyePaint)
+                px(8.7f, 3.2f, 1.5f, 0.6f, eyePaint)
+                px(4.3f, 4.1f, 0.6f, 1.1f, tearPaint)
+                px(9.1f, 4.1f, 0.6f, 1.1f, tearPaint)
+            }
+            Mood.DIZZY -> {
+                px(3.8f, 2.4f, 0.6f, 0.6f, eyePaint)
+                px(4.8f, 2.4f, 0.6f, 0.6f, eyePaint)
+                px(4.3f, 2.9f, 0.6f, 0.6f, eyePaint)
+                px(3.8f, 3.4f, 0.6f, 0.6f, eyePaint)
+                px(4.8f, 3.4f, 0.6f, 0.6f, eyePaint)
+                px(8.6f, 2.4f, 0.6f, 0.6f, eyePaint)
+                px(9.6f, 2.4f, 0.6f, 0.6f, eyePaint)
+                px(9.1f, 2.9f, 0.6f, 0.6f, eyePaint)
+                px(8.6f, 3.4f, 0.6f, 0.6f, eyePaint)
+                px(9.6f, 3.4f, 0.6f, 0.6f, eyePaint)
             }
             Mood.CHOMP -> {
                 // Determined Pac-Man chomp eye + animated wedge mouth on the right side

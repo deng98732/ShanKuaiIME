@@ -23,6 +23,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.shankuai.ime.core.MascotPet
+import com.shankuai.ime.core.MascotQuotes
 import com.shankuai.ime.core.QuickPhrases
 import com.shankuai.ime.core.UpdateCheckResult
 import com.shankuai.ime.core.UpdateInfo
@@ -35,6 +36,7 @@ class MainActivity : Activity() {
         HOME("概览"),
         STYLE("外观"),
         PHRASES("短语"),
+        QUOTES("语录"),
         DICT("词库"),
         UPDATE("更新")
     }
@@ -243,6 +245,7 @@ class MainActivity : Activity() {
             Tab.HOME -> buildHomeTab(content, ver.versionName, prevTrialText, prevSelStart, prevSelEnd)
             Tab.STYLE -> buildStyleTab(content)
             Tab.PHRASES -> buildPhrasesTab(content)
+            Tab.QUOTES -> buildQuotesTab(content)
             Tab.DICT -> buildDictTab(content)
             Tab.UPDATE -> buildUpdateTab(content, ver)
         }
@@ -523,6 +526,135 @@ class MainActivity : Activity() {
         })
         phraseCard.addView(phraseBtnRow)
         content.addView(phraseCard)
+    }
+
+    private fun buildQuotesTab(content: LinearLayout) {
+        val timingCard = makeCard()
+        timingCard.addView(sectionTitle("气泡时机与触发开关"))
+        timingCard.addView(
+            makeOptionGroup(
+                "弹出间隔时间",
+                listOf(
+                    "5" to "5 秒",
+                    "10" to "10 秒",
+                    "20" to "20 秒",
+                    "0" to "关闭"
+                ),
+                prefs.mascotQuoteIntervalSec.toString()
+            ) { v ->
+                prefs.mascotQuoteIntervalSec = v.toIntOrNull() ?: MascotQuotes.DEFAULT_INTERVAL_SECONDS
+                buildUi()
+            }
+        )
+        timingCard.addView(divider())
+        timingCard.addView(makeSwitchRow("闲置问候与撒娇", "收起且无输入时周期性弹出气泡", prefs.mascotIdleGreeting) {
+            prefs.mascotIdleGreeting = it
+        })
+        timingCard.addView(divider())
+        timingCard.addView(makeSwitchRow("拖动与撞墙吐槽", "按住吉祥物甩动或撞边时显示情绪台词", prefs.mascotDragQuotes) {
+            prefs.mascotDragQuotes = it
+        })
+        content.addView(timingCard)
+
+        val quotesCard = makeCard()
+        quotesCard.addView(sectionTitle("喜 / 怒 / 哀 / 乐 自定义语录（每行一条）"))
+
+        fun makeMoodInput(label: String, initial: String): EditText {
+            quotesCard.addView(TextView(this).apply {
+                text = label
+                typeface = FontManager.bold(this@MainActivity)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(softPeachInk)
+                setPadding(0, dp(6), 0, dp(4))
+            })
+            val et = EditText(this).apply {
+                setText(initial)
+                typeface = tf()
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTextColor(ink)
+                setHintTextColor(muted)
+                minLines = 2
+                maxLines = 4
+                gravity = Gravity.TOP or Gravity.START
+                setPadding(dp(11), dp(8), dp(11), dp(8))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(bgPage)
+                    setStroke(dp(1), borderCol)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(6) }
+            }
+            quotesCard.addView(et)
+            return et
+        }
+
+        val joyEt = makeMoodInput("喜（上屏 / 欢呼）", prefs.mascotQuotesJoyRaw)
+        val angryEt = makeMoodInput("怒（被猛甩 / 撞墙）", prefs.mascotQuotesAngryRaw)
+        val sadEt = makeMoodInput("哀（删字 / 冷落）", prefs.mascotQuotesSadRaw)
+        val funEt = makeMoodInput("乐（闲置撒娇 / 滑翔）", prefs.mascotQuotesFunRaw)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(8), 0, 0)
+        }
+        btnRow.addView(TextView(this).apply {
+            text = "恢复默认"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(muted)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(navBg)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+            setOnClickListener {
+                prefs.mascotQuotesJoyRaw = MascotQuotes.serializeLines(MascotQuotes.DEFAULT_JOY)
+                prefs.mascotQuotesAngryRaw = MascotQuotes.serializeLines(MascotQuotes.DEFAULT_ANGRY)
+                prefs.mascotQuotesSadRaw = MascotQuotes.serializeLines(MascotQuotes.DEFAULT_SAD)
+                prefs.mascotQuotesFunRaw = MascotQuotes.serializeLines(MascotQuotes.DEFAULT_FUN)
+                joyEt.setText(prefs.mascotQuotesJoyRaw)
+                angryEt.setText(prefs.mascotQuotesAngryRaw)
+                sadEt.setText(prefs.mascotQuotesSadRaw)
+                funEt.setText(prefs.mascotQuotesFunRaw)
+                Toast.makeText(this@MainActivity, "已恢复默认情绪语录", Toast.LENGTH_SHORT).show()
+            }
+        })
+        btnRow.addView(TextView(this).apply {
+            text = "保存语录"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(cardBg)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(accent)
+            }
+            setOnClickListener {
+                prefs.mascotQuotesJoyRaw = MascotQuotes.serializeLines(
+                    MascotQuotes.parseLines(joyEt.text?.toString(), MascotQuotes.DEFAULT_JOY)
+                )
+                prefs.mascotQuotesAngryRaw = MascotQuotes.serializeLines(
+                    MascotQuotes.parseLines(angryEt.text?.toString(), MascotQuotes.DEFAULT_ANGRY)
+                )
+                prefs.mascotQuotesSadRaw = MascotQuotes.serializeLines(
+                    MascotQuotes.parseLines(sadEt.text?.toString(), MascotQuotes.DEFAULT_SAD)
+                )
+                prefs.mascotQuotesFunRaw = MascotQuotes.serializeLines(
+                    MascotQuotes.parseLines(funEt.text?.toString(), MascotQuotes.DEFAULT_FUN)
+                )
+                Toast.makeText(this@MainActivity, "已保存吉祥物情绪语录", Toast.LENGTH_SHORT).show()
+            }
+        })
+        quotesCard.addView(btnRow)
+        content.addView(quotesCard)
     }
 
     private fun buildDictTab(content: LinearLayout) {
