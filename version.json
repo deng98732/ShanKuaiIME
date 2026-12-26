@@ -1,8 +1,8 @@
 {
-  "versionCode": 18,
-  "versionName": "2.0.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.0.0/ShanKuaiIME-v2.0.0-release.apk",
-  "changelog": "加强果冻布丁弹性入场动画（440ms）；重做 Lv.1-Lv.5 高辨识度进化形态（嫩芽腮红/松烟披风/大皇冠与法杖/展开金翼）；吉祥物支持顶栏内自由拖拽、惯性甩动、重力下落与撞墙反弹吐槽；新增「语录」标签页，支持自定义喜怒哀乐台词、弹出间隔与触发开关；完善 AGENTS.md 工作流与验证规范",
-  "sha256": "364426be8983189ddfeaa1697406dbf8e2ca8742cb41fb2920a882e86dde304b",
+  "versionCode": 19,
+  "versionName": "2.0.1",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.0.1/ShanKuaiIME-v2.0.1-release.apk",
+  "changelog": "修复弹出输入法时两侧短暂出现白条的问题（锁定 scaleX=1.0 与 alpha=1.0，仅纵向弹性运动）；设置页「外观」新增弹跳幅度（0%-100%）与弹跳时长（200ms-700ms）滑杆及实时试弹预览",
+  "sha256": "7e87c28bf5f8b28c42c51a59f88af91801722f4ea384b0a20b8ddafe6e9c76e1",
   "forceUpdate": false
 }
