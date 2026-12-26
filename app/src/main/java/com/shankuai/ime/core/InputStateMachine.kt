@@ -59,6 +59,8 @@ class InputStateMachine(
         private set
     var preedit: String = ""
         private set
+    var composingCursor: Int = 0
+        private set
     var currentCandidates: List<Candidate> = emptyList()
         private set
     var nextWordSuggestions: List<String> = emptyList()
@@ -75,6 +77,33 @@ class InputStateMachine(
 
     val hasComposing: Boolean
         get() = rawPinyin.isNotEmpty()
+
+    /**
+     * Segmented preedit shown in the top bar.
+     * When [composingCursor] is inside [rawPinyin] (moved by dragging Space),
+     * inserts a crisp `│` marker so the user can see and edit the exact wrong letter.
+     */
+    val displayPreedit: String
+        get() {
+            if (preedit.isEmpty()) return ""
+            val cur = composingCursor.coerceIn(0, rawPinyin.length)
+            if (cur >= rawPinyin.length) return preedit
+            var lettersSeen = 0
+            val sb = StringBuilder(preedit.length + 1)
+            var inserted = false
+            for (ch in preedit) {
+                if (!inserted && lettersSeen == cur) {
+                    sb.append('│')
+                    inserted = true
+                }
+                sb.append(ch)
+                if (ch != '\'') {
+                    lettersSeen++
+                }
+            }
+            if (!inserted) sb.append('│')
+            return sb.toString()
+        }
 
     fun onStartInput(spec: InputTypePolicy.Spec, defaultEnglish: Boolean): Output {
         val effects = mutableListOf<Effect>(Effect.CancelTimers)
@@ -154,7 +183,9 @@ class InputStateMachine(
             }
         }
         nextWordSuggestions = emptyList()
-        rawPinyin.append(lower)
+        val insertPos = composingCursor.coerceIn(0, rawPinyin.length)
+        rawPinyin.insert(insertPos, lower)
+        composingCursor = insertPos + lower.length
         val raw = rawPinyin.toString()
         if (CommandEngine.isCommandPrefix(raw)) {
             preedit = raw
@@ -190,7 +221,13 @@ class InputStateMachine(
 
     fun onBackspaceStep(): Output {
         if (rawPinyin.isNotEmpty()) {
-            rawPinyin.deleteCharAt(rawPinyin.length - 1)
+            val cur = composingCursor.coerceIn(0, rawPinyin.length)
+            if (cur == 0) {
+                // Already at the start of composing pinyin — never delete confirmed text behind it!
+                return Output()
+            }
+            rawPinyin.deleteCharAt(cur - 1)
+            composingCursor = (cur - 1).coerceIn(0, rawPinyin.length)
             if (rawPinyin.isEmpty()) {
                 val wasExpanded = isCandidatesExpanded
                 isCandidatesExpanded = false
@@ -248,13 +285,25 @@ class InputStateMachine(
         )
     }
 
+    /**
+     * Moves the internal cursor inside `rawPinyin` when composing is active (Scenario B),
+     * letting the user fix a mistyped letter and immediately refresh Chinese candidates
+     * without ever committing raw English letters or deleting the segment.
+     */
+    fun onMoveComposingCursor(steps: Int): Output {
+        if (rawPinyin.isEmpty() || steps == 0) return Output()
+        val next = (composingCursor + steps).coerceIn(0, rawPinyin.length)
+        if (next == composingCursor) return Output()
+        composingCursor = next
+        return Output(effects = emptyList(), render = RenderScope.TOP_BAR)
+    }
+
     fun onSpaceCursorMoveStarted(): Output {
-        if (rawPinyin.isEmpty()) return Output()
-        val clean = editorComposingText(rawPinyin.toString())
-        clearState()
-        // Keep the user's unfinished letters cleanly in the editor (WITHOUT apostrophes!)
-        // so moving the cursor never deletes the segment and lets them adjust/insert freely.
-        return Output(listOf(Effect.CancelTimers, Effect.CommitText(clean)), RenderScope.TOP_BAR)
+        return if (rawPinyin.isNotEmpty()) {
+            Output(effects = emptyList(), render = RenderScope.TOP_BAR)
+        } else {
+            Output()
+        }
     }
 
     fun onTogglePhrasesPanel(): Output {
@@ -338,6 +387,7 @@ class InputStateMachine(
         }
         while (idx < rawPinyin.length && rawPinyin[idx] == '\'') idx++
         rawPinyin.delete(0, idx)
+        composingCursor = rawPinyin.length
 
         val effects = mutableListOf<Effect>(Effect.CommitText(cand.text))
         return if (rawPinyin.isEmpty()) {
@@ -469,6 +519,7 @@ class InputStateMachine(
 
     private fun clearState() {
         rawPinyin.setLength(0)
+        composingCursor = 0
         preedit = ""
         currentCandidates = emptyList()
         nextWordSuggestions = emptyList()

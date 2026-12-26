@@ -119,7 +119,7 @@ class KeyboardViewRenderer(
 
         if (hasComposing) {
             val pyRow = TextView(context).apply {
-                text = state.preedit
+                text = state.displayPreedit
                 typeface = cfg.typeface
                 setTextColor(theme.accent)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -1028,7 +1028,7 @@ class KeyboardViewRenderer(
                     lastX = ev.x
                     if (cursorPolicy.isDragging) {
                         v.removeCallbacks(longPressRunnable)
-                        tv.text = "← 移动光标 →"
+                        tv.text = if (state.hasComposing) "← 移动拼音光标 →" else "← 移动光标 →"
                         if (steps != 0) {
                             callbacks.onSpaceCursorMove(steps)
                         }

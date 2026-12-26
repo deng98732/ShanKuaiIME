@@ -417,9 +417,12 @@ class KeyboardController(
 
     override fun onSpaceCursorMove(steps: Int) {
         if (state.hasComposing) {
-            apply(state.onSpaceCursorMoveStarted())
+            // Scenario B: move internal cursor inside rawPinyin so user can fix a typo
+            // and regenerate Chinese candidates without committing raw English or deleting!
+            apply(state.onMoveComposingCursor(steps))
+        } else {
+            listener.onMoveCursor(steps)
         }
-        listener.onMoveCursor(steps)
     }
 
     override fun onEnterTap() {

@@ -153,18 +153,44 @@ class InputStateMachineTest {
     }
 
     @Test
-    fun spaceCursorMoveStarted_commitsCleanTextWithoutApostrophesOrDeletion() {
-        "yaobaomen".forEach { sm.onLetterTyped(it.toString()) }
-        assertTrue(sm.hasComposing)
-        // Top bar preedit still displays readable syllable separators
-        assertTrue(sm.preedit.contains("'"))
+    fun composingCursor_movesInsidePinyinAndEditsTypoToProduceCorrectChinese() {
+        // Type "naohao" (typo for "nihao")
+        "naohao".forEach { sm.onLetterTyped(it.toString()) }
+        assertEquals(6, sm.composingCursor)
+        assertEquals("nao'hao", sm.displayPreedit)
 
-        val out = sm.onSpaceCursorMoveStarted()
-        assertFalse(sm.hasComposing)
-        assertTrue(out.effects.contains(InputStateMachine.Effect.CommitText("yaobaomen")))
-        assertFalse(out.effects.contains(InputStateMachine.Effect.CancelComposing))
-        assertFalse(out.effects.contains(InputStateMachine.Effect.FinishComposing))
-        assertEquals(InputStateMachine.RenderScope.TOP_BAR, out.render)
+        // Drag space left 3 steps -> cursor sits after "nao" (index 3)
+        val moveOut = sm.onMoveComposingCursor(-3)
+        assertEquals(3, sm.composingCursor)
+        assertTrue(moveOut.effects.isEmpty()) // never commits raw English or deletes!
+        assertEquals(InputStateMachine.RenderScope.TOP_BAR, moveOut.render)
+        assertEquals("nao│'hao", sm.displayPreedit)
+
+        // Backspace deletes 'o' then 'a', leaving "nhao" with cursor at 1
+        sm.onBackspaceStep()
+        assertEquals("nahao", sm.rawPinyinString)
+        assertEquals(2, sm.composingCursor)
+        sm.onBackspaceStep()
+        assertEquals("nhao", sm.rawPinyinString)
+        assertEquals(1, sm.composingCursor)
+
+        // Type 'i' -> inserts at cursor 1 -> becomes "nihao", top candidate is "你好"!
+        sm.onLetterTyped("i")
+        assertEquals("nihao", sm.rawPinyinString)
+        assertEquals(2, sm.composingCursor)
+        assertEquals("你好", sm.currentCandidates.first().text)
+    }
+
+    @Test
+    fun composingCursor_clampsToBoundsAndNeverDeletesConfirmedTextAtStart() {
+        "ni".forEach { sm.onLetterTyped(it.toString()) }
+        sm.onMoveComposingCursor(-10)
+        assertEquals(0, sm.composingCursor)
+
+        val out = sm.onBackspaceStep()
+        assertEquals("ni", sm.rawPinyinString)
+        assertFalse(out.effects.contains(InputStateMachine.Effect.DeleteBackward))
+        assertTrue(out.effects.isEmpty())
     }
 
     @Test
