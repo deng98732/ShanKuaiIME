@@ -14,23 +14,43 @@ $content = Get-Content $buildFile -Raw
 if (-not $SkipBump) {
     if ($content -match "versionCode = (\d+)") {
         $oldCode = [int]$matches[1]
-        $newCode = $oldCode + 1
-        $content = $content -replace "versionCode = $oldCode", "versionCode = $newCode"
     } else {
         throw "Could not find versionCode in $buildFile"
     }
 
     if ($VersionName -ne "") {
-        $content = $content -replace 'versionName = "[^"]+"', "versionName = `"$VersionName`""
+        $targetVersionName = $VersionName
     } elseif ($content -match 'versionName = "(\d+)\.(\d+)\.(\d+)"') {
         $maj = [int]$matches[1]
         $min = [int]$matches[2]
         $pat = [int]$matches[3] + 1
-        $VersionName = "$maj.$min.$pat"
-        $content = $content -replace 'versionName = "[^"]+"', "versionName = `"$VersionName`""
+        $targetVersionName = "$maj.$min.$pat"
     } else {
         throw "Could not parse versionName in $buildFile"
     }
+
+    # Prevent colliding with an existing GitHub Release tag (e.g. past v1.7.0 collision)
+    if (Get-Command gh -ErrorAction SilentlyContinue) {
+        $existingTag = gh release view "v$targetVersionName" --repo deng98732/ShanKuaiIME --json tagName --jq ".tagName" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $existingTag -eq "v$targetVersionName") {
+            throw "GitHub Release tag 'v$targetVersionName' already exists. Pass a higher -VersionName (check: gh release list --repo deng98732/ShanKuaiIME)."
+        }
+        $remoteCode = gh api repos/deng98732/ShanKuaiIME/contents/version.json --jq ".content" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $remoteCode) {
+            try {
+                $decoded = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($remoteCode -replace "\s", "")))
+                $remoteObj = $decoded | ConvertFrom-Json
+                if ($remoteObj.versionCode -and [int]$remoteObj.versionCode -gt $oldCode) {
+                    $oldCode = [int]$remoteObj.versionCode
+                }
+            } catch {}
+        }
+    }
+
+    $newCode = $oldCode + 1
+    $VersionName = $targetVersionName
+    $content = [regex]::Replace($content, 'versionCode = \d+', "versionCode = $newCode", 1)
+    $content = [regex]::Replace($content, 'versionName = "[^"]+"', "versionName = `"$VersionName`"", 1)
 
     Set-Content -Path $buildFile -Value $content -Encoding UTF8 -NoNewline
     Write-Host "Bumped version to v$VersionName (code $newCode)"

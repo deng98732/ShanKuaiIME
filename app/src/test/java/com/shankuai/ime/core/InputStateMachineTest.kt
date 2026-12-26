@@ -182,6 +182,20 @@ class InputStateMachineTest {
     }
 
     @Test
+    fun setComposing_neverLeaksApostrophesIntoEditor() {
+        "yaobaomen".forEach { ch ->
+            val out = sm.onLetterTyped(ch.toString())
+            out.effects.filterIsInstance<InputStateMachine.Effect.SetComposing>().forEach { eff ->
+                assertFalse("Editor composing text must not contain apostrophe: ${eff.text}", eff.text.contains("'"))
+            }
+        }
+        assertTrue("Top bar preedit should still show readable separators", sm.preedit.contains("'"))
+
+        val moveOut = sm.onMoveComposingCursor(-3)
+        assertTrue("Moving composing cursor must emit zero editor effects", moveOut.effects.isEmpty())
+    }
+
+    @Test
     fun composingCursor_clampsToBoundsAndNeverDeletesConfirmedTextAtStart() {
         "ni".forEach { sm.onLetterTyped(it.toString()) }
         sm.onMoveComposingCursor(-10)

@@ -298,14 +298,6 @@ class InputStateMachine(
         return Output(effects = emptyList(), render = RenderScope.TOP_BAR)
     }
 
-    fun onSpaceCursorMoveStarted(): Output {
-        return if (rawPinyin.isNotEmpty()) {
-            Output(effects = emptyList(), render = RenderScope.TOP_BAR)
-        } else {
-            Output()
-        }
-    }
-
     fun onTogglePhrasesPanel(): Output {
         panelMode = if (panelMode == PanelMode.PHRASES) PanelMode.ALPHA else PanelMode.PHRASES
         isCandidatesExpanded = false
