@@ -14,6 +14,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.GridLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -28,24 +30,41 @@ import java.io.File
 
 class MainActivity : Activity() {
 
+    private enum class Tab(val label: String) {
+        HOME("概览"),
+        STYLE("外观"),
+        PHRASES("短语"),
+        DICT("词库"),
+        UPDATE("更新")
+    }
+
     private lateinit var prefs: Prefs
     private lateinit var updater: AppUpdater
     private lateinit var rootScroll: ScrollView
-    private lateinit var statusEnableBadge: TextView
-    private lateinit var statusSelectBadge: TextView
     private lateinit var trialInput: EditText
     private lateinit var userCountText: TextView
+    private lateinit var heroMascot: MascotView
+    private var statusEnableBadge: TextView? = null
+    private var statusSelectBadge: TextView? = null
     private var pendingInstallApk: File? = null
+    private var currentTab: Tab = Tab.HOME
 
-    private val bgPage = Color.parseColor("#F6F7FB")
-    private val cardBg = Color.parseColor("#FFFFFF")
-    private val borderCol = Color.parseColor("#E2E8F0")
-    private val ink = Color.parseColor("#18181B")
-    private val muted = Color.parseColor("#64748B")
-    private val blue = Color.parseColor("#2563EB")
+    // Warm editorial paper + dark espresso header + uniform terracotta mascot palette
+    private val headerBg = Color.parseColor("#2C241E")
+    private val headerMascotBg = Color.parseColor("#3D322A")
+    private val headerSub = Color.parseColor("#C7B8A6")
+    private val navBg = Color.parseColor("#EFE7D8")
+    private val bgPage = Color.parseColor("#F8F3EA")
+    private val cardBg = Color.parseColor("#FFFDF9")
+    private val borderCol = Color.parseColor("#DFD4C1")
+    private val ink = Color.parseColor("#2C241E")
+    private val muted = Color.parseColor("#7D6E61")
+    private val accent = Color.parseColor("#C2410C")
+    private val mascotCoral = Color.parseColor("#D97757")
+    private val softPeach = Color.parseColor("#FBE4D5")
+    private val softPeachInk = Color.parseColor("#9A3412")
     private val greenBg = Color.parseColor("#DCFCE7")
     private val greenInk = Color.parseColor("#166534")
-    private val softBlue = Color.parseColor("#EFF6FF")
 
     private fun dp(v: Float): Int = (v * resources.displayMetrics.density).toInt()
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -55,13 +74,13 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         updater = AppUpdater(this)
+        window.statusBarColor = headerBg
         buildUi()
     }
 
     override fun onResume() {
         super.onResume()
         updateImeStatus()
-        // If user just returned from granting "Install unknown apps", continue installing
         pendingInstallApk?.let { apk ->
             if (apk.exists() && updater.launchInstaller(this, apk)) {
                 pendingInstallApk = null
@@ -69,13 +88,30 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isImeEnabled(): Boolean {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager ?: return false
+        return imm.enabledInputMethodList.any { it.packageName == packageName }
+    }
+
+    private fun isImeSelected(): Boolean {
+        val defaultIme = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+        return defaultIme.startsWith("$packageName/")
+    }
+
+    private fun switchTab(tab: Tab) {
+        if (currentTab == tab) return
+        currentTab = tab
+        buildUi()
+    }
+
     private fun buildUi() {
         val prevTrialText = if (::trialInput.isInitialized) trialInput.text?.toString().orEmpty() else ""
         val prevSelStart = if (::trialInput.isInitialized) trialInput.selectionStart.coerceAtLeast(0) else 0
         val prevSelEnd = if (::trialInput.isInitialized) trialInput.selectionEnd.coerceAtLeast(0) else 0
-        val prevScrollY = if (::rootScroll.isInitialized) rootScroll.scrollY else 0
+        val ver = updater.getInstalledVersion()
 
-        rootScroll = ScrollView(this).apply {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(bgPage)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -83,189 +119,301 @@ class MainActivity : Activity() {
             )
         }
 
+        // 1. Dark Espresso Python.org-inspired sticky brand header
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(headerBg)
+            setPadding(dp(16), dp(16), dp(16), dp(14))
+        }
+
+        val mascotFrame = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(11).toFloat()
+                setColor(headerMascotBg)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(38)).apply {
+                marginEnd = dp(12)
+            }
+        }
+        heroMascot = MascotView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(32))
+            contentDescription = "点击吉祥物"
+            setOnClickListener { triggerHappy() }
+        }
+        mascotFrame.addView(heroMascot)
+        header.addView(mascotFrame)
+
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleCol.addView(TextView(this).apply {
+            text = "山快输入法"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+            setTextColor(cardBg)
+        })
+        titleCol.addView(TextView(this).apply {
+            text = "v${ver.versionName} · 离线手写体"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(headerSub)
+        })
+        header.addView(titleCol)
+
+        header.addView(TextView(this).apply {
+            text = "检查更新"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(cardBg)
+            setPadding(dp(13), dp(7), dp(13), dp(7))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(mascotCoral)
+            }
+            setOnClickListener {
+                heroMascot.triggerHappy()
+                onCheckUpdateClicked()
+            }
+        })
+        root.addView(header)
+
+        // 2. Sticky horizontal top navigation bar (Python.org-style quick tabs)
+        val navScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(navBg)
+        }
+        val navRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        Tab.values().forEach { tab ->
+            val selected = tab == currentTab
+            navRow.addView(TextView(this).apply {
+                text = tab.label
+                typeface = if (selected) FontManager.bold(this@MainActivity) else tf()
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTextColor(if (selected) cardBg else ink)
+                gravity = Gravity.CENTER
+                setPadding(dp(15), dp(7), dp(15), dp(7))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(if (selected) accent else Color.TRANSPARENT)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) }
+                setOnClickListener { switchTab(tab) }
+            })
+        }
+        navScroll.addView(navRow)
+        root.addView(navScroll)
+
+        root.addView(View(this).apply {
+            setBackgroundColor(borderCol)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+        })
+
+        // 3. Scrollable body for active tab (compact & focused — no endless hunting!)
+        rootScroll = ScrollView(this).apply {
+            setBackgroundColor(bgPage)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
+
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(28), dp(18), dp(36))
+            setPadding(dp(16), dp(16), dp(16), dp(28))
         }
 
-        // Header
-        val title = TextView(this).apply {
-            text = "山快输入法"
-            typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+        statusEnableBadge = null
+        statusSelectBadge = null
+
+        when (currentTab) {
+            Tab.HOME -> buildHomeTab(content, ver.versionName, prevTrialText, prevSelStart, prevSelEnd)
+            Tab.STYLE -> buildStyleTab(content)
+            Tab.PHRASES -> buildPhrasesTab(content)
+            Tab.DICT -> buildDictTab(content)
+            Tab.UPDATE -> buildUpdateTab(content, ver)
+        }
+
+        rootScroll.addView(content)
+        root.addView(rootScroll)
+        setContentView(root)
+        updateImeStatus()
+    }
+
+    private fun buildHomeTab(
+        content: LinearLayout,
+        versionName: String,
+        prevTrialText: String,
+        prevSelStart: Int,
+        prevSelEnd: Int
+    ) {
+        val enabled = isImeEnabled()
+        val selected = isImeSelected()
+        val dictCount = if (prefs.dictEntryCount > 0) "${prefs.dictEntryCount / 10000}w 词库" else "20w 词库"
+
+        // Hero welcome card
+        val heroCard = makeCard()
+        val heroRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val heroCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        heroCol.addView(TextView(this).apply {
+            text = if (enabled && selected) "一切就绪，今天也写得顺手" else "两步开启山快输入法"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
             setTextColor(ink)
-        }
-        val subtitle = TextView(this).apply {
-            text = "默认内置 00 山快手写体（Shantell Sans + 站酷快乐体）"
+        })
+        heroCol.addView(TextView(this).apply {
+            text = "Shantell Sans × 站酷快乐体 · 完全离线"
             typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(muted)
-            setPadding(0, dp(4), 0, dp(18))
+            setPadding(0, dp(3), 0, dp(8))
+        })
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
-        content.addView(title)
-        content.addView(subtitle)
-
-        // Step 1 & Step 2 Onboarding Card
-        val setupCard = makeCard()
-        setupCard.addView(sectionTitle("两步快速启用"))
-
-        val step1Row = makeActionRow(
-            title = "1. 启用「山快输入法」",
-            desc = "在系统输入法设置里打开开关",
-            btnLabel = "去启用"
-        ) {
+        val s1 = makeStatusPill(if (enabled) "已启用 ✓" else "去启用", enabled) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
-        statusEnableBadge = step1Row.tag as TextView
-        setupCard.addView(step1Row)
-
-        setupCard.addView(divider())
-
-        val step2Row = makeActionRow(
-            title = "2. 切换为当前输入法",
-            desc = "在弹出列表中选择「山快输入法」",
-            btnLabel = "去切换"
-        ) {
+        val s2 = makeStatusPill(if (selected) "使用中 ✓" else "去切换", selected) {
             val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showInputMethodPicker()
         }
-        statusSelectBadge = step2Row.tag as TextView
-        setupCard.addView(step2Row)
-        content.addView(setupCard)
+        statusEnableBadge = s1
+        statusSelectBadge = s2
+        statusRow.addView(s1)
+        statusRow.addView(s2)
+        heroCol.addView(statusRow)
+        heroRow.addView(heroCol)
 
-        // Live trial box
+        heroRow.addView(TextView(this).apply {
+            text = dictCount
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextColor(softPeachInk)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(softPeach)
+            }
+        })
+        heroCard.addView(heroRow)
+        content.addView(heroCard)
+
+        // Trial typing box right on home screen
         val testCard = makeCard()
-        testCard.addView(sectionTitle("试打体验区（实时预览字体）"))
+        testCard.addView(sectionTitle("试打体验区（点击吉祥物可展开功能栏）"))
         trialInput = EditText(this).apply {
-            hint = "点这里试试输入：nihao 山快手写体 hello!"
+            hint = "点这里试试输入：nihao 山快 hello!"
             typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(ink)
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            minHeight = dp(88)
-            gravity = Gravity.TOP or Gravity.START
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setHintTextColor(muted)
+            setPadding(dp(13), dp(11), dp(13), dp(11))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(12).toFloat()
-                setColor(softBlue)
-                setStroke(dp(1.5f), Color.parseColor("#BFDBFE"))
+                setColor(bgPage)
+                setStroke(dp(1), borderCol)
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
+            )
+        }
+        if (prevTrialText.isNotEmpty()) {
+            trialInput.setText(prevTrialText)
+            val maxLen = prevTrialText.length
+            trialInput.setSelection(prevSelStart.coerceAtMost(maxLen), prevSelEnd.coerceAtMost(maxLen))
         }
         testCard.addView(trialInput)
         content.addView(testCard)
 
-        // Appearance & font settings card
+        // Quick 2x2 shortcut grid
+        val grid = GridLayout(this).apply {
+            columnCount = 2
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        grid.addView(makeQuickTile("外观主题", "${themeLabel(prefs.themeMode)} · ${if (prefs.isBold) "粗体" else "常规"}", false) {
+            switchTab(Tab.STYLE)
+        })
+        grid.addView(makeQuickTile("常用短语", "支持 yx= 等触发码", false) {
+            switchTab(Tab.PHRASES)
+        })
+        grid.addView(makeQuickTile("反馈与词库", "震动 · 音效 · 离线词频", false) {
+            switchTab(Tab.DICT)
+        })
+        grid.addView(makeQuickTile("检查更新", "当前 v$versionName", true) {
+            switchTab(Tab.UPDATE)
+        })
+        content.addView(grid)
+    }
+
+    private fun buildStyleTab(content: LinearLayout) {
         val styleCard = makeCard()
         styleCard.addView(sectionTitle("字体与外观"))
-
         styleCard.addView(makeSwitchRow("默认粗体（B）", "切换到真·矢量外扩加粗版", prefs.isBold) { checked ->
             prefs.isBold = checked
             buildUi()
-            updateImeStatus()
         })
         styleCard.addView(divider())
-
-        styleCard.addView(makeOptionGroup(
-            "键盘主题",
-            listOf(
-                Prefs.THEME_SYSTEM to "跟随系统",
-                Prefs.THEME_LIGHT to "浅色白板",
-                Prefs.THEME_DARK to "深色黑板",
-                Prefs.THEME_PAPER to "晨间米纸",
-                Prefs.THEME_SAGE to "护眼松烟"
-            ),
-            prefs.themeMode
-        ) { selected ->
-            prefs.themeMode = selected
-            buildUi()
-            updateImeStatus()
-        })
+        styleCard.addView(
+            makeOptionGroup(
+                "键盘主题",
+                listOf(
+                    Prefs.THEME_PAPER to "晨间米纸",
+                    Prefs.THEME_LIGHT to "浅色白板",
+                    Prefs.THEME_DARK to "深色黑板",
+                    Prefs.THEME_SAGE to "护眼松烟",
+                    Prefs.THEME_SYSTEM to "跟随系统"
+                ),
+                prefs.themeMode
+            ) { mode ->
+                prefs.themeMode = mode
+                buildUi()
+            }
+        )
         styleCard.addView(divider())
-
-        styleCard.addView(makeOptionGroup(
-            "键盘高度",
-            listOf(
-                Prefs.HEIGHT_COMPACT to "紧凑",
-                Prefs.HEIGHT_NORMAL to "标准",
-                Prefs.HEIGHT_TALL to "加高"
-            ),
-            prefs.heightMode
-        ) { selected ->
-            prefs.heightMode = selected
-            buildUi()
-            updateImeStatus()
-        })
+        styleCard.addView(
+            makeOptionGroup(
+                "键盘高度",
+                listOf(
+                    Prefs.HEIGHT_COMPACT to "紧凑",
+                    Prefs.HEIGHT_NORMAL to "标准",
+                    Prefs.HEIGHT_TALL to "加高"
+                ),
+                prefs.heightMode
+            ) { mode ->
+                prefs.heightMode = mode
+                buildUi()
+            }
+        )
         styleCard.addView(divider())
-
         styleCard.addView(makeSwitchRow("按键数字角标", "字母键右上角显示 1-0 / 符号提示", prefs.showHintDigits) { checked ->
             prefs.showHintDigits = checked
         })
         content.addView(styleCard)
+    }
 
-        // Feedback & dictionary card
-        val miscCard = makeCard()
-        miscCard.addView(sectionTitle("反馈与词库"))
-
-        miscCard.addView(makeSwitchRow("按键震动", "轻按按键时提供短促触感反馈", prefs.vibrate) { checked ->
-            prefs.vibrate = checked
-        })
-        miscCard.addView(divider())
-
-        miscCard.addView(makeSwitchRow("按键音效", "按键盘时播放系统按键声", prefs.sound) { checked ->
-            prefs.sound = checked
-        })
-        miscCard.addView(divider())
-
-        val clearRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, dp(4))
-        }
-        val infoCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        infoCol.addView(TextView(this).apply {
-            text = "离线词频记忆"
-            typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTextColor(ink)
-        })
-        val dictLabel = String.format("%,d", prefs.dictEntryCount)
-        userCountText = TextView(this).apply {
-            text = "内置 $dictLabel 条词条 · 已记忆 ${prefs.userWordCount()} 个常用词"
-            typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(muted)
-        }
-        infoCol.addView(userCountText)
-        clearRow.addView(infoCol)
-
-        clearRow.addView(TextView(this).apply {
-            text = "清空记忆"
-            typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(Color.parseColor("#DC2626"))
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#FEE2E2"))
-            }
-            setOnClickListener {
-                prefs.clearUserFreq()
-                userCountText.text = "内置 $dictLabel 条词条 · 已记忆 0 个常用词"
-                Toast.makeText(this@MainActivity, "已清空个人词频记忆", Toast.LENGTH_SHORT).show()
-            }
-        })
-        miscCard.addView(clearRow)
-        content.addView(miscCard)
-
-        // Quick Phrases Editor Card
+    private fun buildPhrasesTab(content: LinearLayout) {
         val phraseCard = makeCard()
         phraseCard.addView(sectionTitle("常用短语（支持触发码：yx=邮箱）"))
         val phrasesInput = EditText(this).apply {
@@ -274,21 +422,21 @@ class MainActivity : Activity() {
             typeface = tf()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(ink)
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            minLines = 4
-            maxLines = 8
+            setHintTextColor(muted)
+            minLines = 6
+            maxLines = 12
             gravity = Gravity.TOP or Gravity.START
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(10).toFloat()
-                setColor(softBlue)
-                setStroke(dp(1), Color.parseColor("#BFDBFE"))
+                cornerRadius = dp(12).toFloat()
+                setColor(bgPage)
+                setStroke(dp(1), borderCol)
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
+            ).apply { bottomMargin = dp(12) }
         }
         phraseCard.addView(phrasesInput)
 
@@ -303,8 +451,8 @@ class MainActivity : Activity() {
             setTextColor(muted)
             setPadding(dp(14), dp(8), dp(14), dp(8))
             background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.parseColor("#EEF2F7"))
+                cornerRadius = dp(9).toFloat()
+                setColor(navBg)
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -319,13 +467,13 @@ class MainActivity : Activity() {
         })
         phraseBtnRow.addView(TextView(this).apply {
             text = "保存短语"
-            typeface = tf()
+            typeface = FontManager.bold(this@MainActivity)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(Color.WHITE)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setTextColor(cardBg)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(blue)
+                cornerRadius = dp(9).toFloat()
+                setColor(accent)
             }
             setOnClickListener {
                 val entries = QuickPhrases.parseEntries(phrasesInput.text?.toString())
@@ -337,22 +485,122 @@ class MainActivity : Activity() {
         })
         phraseCard.addView(phraseBtnRow)
         content.addView(phraseCard)
+    }
 
-        // Version & In-App Update Card (GitHub Releases)
-        val ver = updater.getInstalledVersion()
-        val updateCard = makeCard()
-        updateCard.addView(sectionTitle("版本与更新"))
-        val updateRow = makeActionRow(
-            title = "当前版本 v${ver.versionName}",
-            desc = "内部版本号 ${ver.versionCode} · 仅点击时连接 GitHub 检查更新",
-            btnLabel = "检查更新"
-        ) {
-            onCheckUpdateClicked()
+    private fun buildDictTab(content: LinearLayout) {
+        val miscCard = makeCard()
+        miscCard.addView(sectionTitle("反馈与词库"))
+        miscCard.addView(makeSwitchRow("按键震动", "轻按按键时提供短促触感反馈", prefs.vibrate) { checked ->
+            prefs.vibrate = checked
+        })
+        miscCard.addView(divider())
+        miscCard.addView(makeSwitchRow("按键音效", "按键盘时播放系统按键声", prefs.sound) { checked ->
+            prefs.sound = checked
+        })
+        miscCard.addView(divider())
+
+        val dictLabel = if (prefs.dictEntryCount > 0) "${prefs.dictEntryCount}" else "20 万+"
+        val clearRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(4))
         }
-        updateCard.addView(updateRow)
+        val infoCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        infoCol.addView(TextView(this).apply {
+            text = "离线词频记忆"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            setTextColor(ink)
+        })
+        userCountText = TextView(this).apply {
+            text = "内置 $dictLabel 条词条 · 已记忆 ${prefs.userWordCount()} 个常用词"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(muted)
+        }
+        infoCol.addView(userCountText)
+        clearRow.addView(infoCol)
+
+        clearRow.addView(TextView(this).apply {
+            text = "清空记忆"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(softPeachInk)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(softPeach)
+            }
+            setOnClickListener {
+                prefs.clearUserFreq()
+                userCountText.text = "内置 $dictLabel 条词条 · 已记忆 0 个常用词"
+                Toast.makeText(this@MainActivity, "已清空个人词频记忆", Toast.LENGTH_SHORT).show()
+            }
+        })
+        miscCard.addView(clearRow)
+        content.addView(miscCard)
+    }
+
+    private fun buildUpdateTab(content: LinearLayout, ver: AppUpdater.InstalledVersion) {
+        val updateCard = makeCard().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(22), dp(20), dp(20))
+        }
+        val badgeBox = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(navBg)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(64), dp(54)).apply {
+                bottomMargin = dp(12)
+            }
+        }
+        badgeBox.addView(MascotView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(42))
+            setOnClickListener { triggerHappy() }
+        })
+        updateCard.addView(badgeBox)
+
+        updateCard.addView(TextView(this).apply {
+            text = "山快输入法 v${ver.versionName}"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+            setTextColor(ink)
+            gravity = Gravity.CENTER
+        })
+        updateCard.addView(TextView(this).apply {
+            text = "内部版本号 ${ver.versionCode}\n通过 GitHub Releases + SHA-256 校验安全更新"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, dp(6), 0, dp(16))
+        })
+
+        updateCard.addView(TextView(this).apply {
+            text = "立即检查更新"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setTextColor(cardBg)
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(accent)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { onCheckUpdateClicked() }
+        })
         content.addView(updateCard)
 
-        // Footer attribution
         val footer = TextView(this).apply {
             text = "字体遵循 SIL OFL 1.1 开源许可\nShantell Sans × ZCOOL KuaiLe 衍生合并版\n词库来自 rime-ice 开源简体词表（打字过程完全离线）"
             typeface = tf()
@@ -360,51 +608,95 @@ class MainActivity : Activity() {
             setTextColor(muted)
             gravity = Gravity.CENTER
             setLineSpacing(dp(4).toFloat(), 1f)
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(6), 0, 0)
         }
         content.addView(footer)
+    }
 
-        rootScroll.addView(content)
-        setContentView(rootScroll)
-
-        if (prevTrialText.isNotEmpty()) {
-            trialInput.setText(prevTrialText)
-            val maxLen = prevTrialText.length
-            trialInput.setSelection(prevSelStart.coerceAtMost(maxLen), prevSelEnd.coerceAtMost(maxLen))
-        }
-        if (prevScrollY > 0) {
-            rootScroll.post { rootScroll.scrollTo(0, prevScrollY) }
-        }
+    private fun themeLabel(mode: String): String = when (mode) {
+        Prefs.THEME_DARK -> "深色黑板"
+        Prefs.THEME_LIGHT -> "浅色白板"
+        Prefs.THEME_PAPER -> "晨间米纸"
+        Prefs.THEME_SAGE -> "护眼松烟"
+        else -> "跟随系统"
     }
 
     private fun updateImeStatus() {
-        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
-        val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
-        val defaultIme = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
-        val selected = defaultIme.startsWith("$packageName/")
-
-        if (::statusEnableBadge.isInitialized) {
-            statusEnableBadge.text = if (enabled) "已启用 ✓" else "去启用"
-            statusEnableBadge.setTextColor(if (enabled) greenInk else Color.WHITE)
-            statusEnableBadge.background = GradientDrawable().apply {
+        val enabled = isImeEnabled()
+        val selected = isImeSelected()
+        statusEnableBadge?.apply {
+            text = if (enabled) "已启用 ✓" else "去启用"
+            setTextColor(if (enabled) greenInk else cardBg)
+            background = GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
-                setColor(if (enabled) greenBg else blue)
+                setColor(if (enabled) greenBg else accent)
             }
         }
-        if (::statusSelectBadge.isInitialized) {
-            statusSelectBadge.text = if (selected) "使用中 ✓" else "去切换"
-            statusSelectBadge.setTextColor(if (selected) greenInk else Color.WHITE)
-            statusSelectBadge.background = GradientDrawable().apply {
+        statusSelectBadge?.apply {
+            text = if (selected) "使用中 ✓" else "去切换"
+            setTextColor(if (selected) greenInk else cardBg)
+            background = GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
-                setColor(if (selected) greenBg else blue)
+                setColor(if (selected) greenBg else accent)
             }
+        }
+    }
+
+    private fun makeStatusPill(label: String, ok: Boolean, onClick: () -> Unit): TextView {
+        return TextView(this).apply {
+            text = label
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(if (ok) greenInk else cardBg)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(if (ok) greenBg else accent)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeQuickTile(title: String, desc: String, highlight: Boolean, onClick: () -> Unit): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(if (highlight) softPeach else cardBg)
+                setStroke(dp(1), if (highlight) Color.parseColor("#E9BFA4") else borderCol)
+            }
+            layoutParams = GridLayout.LayoutParams().apply {
+                width = 0
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(4), dp(4), dp(4), dp(4))
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                typeface = FontManager.bold(this@MainActivity)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(if (highlight) softPeachInk else ink)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = desc
+                typeface = tf()
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTextColor(if (highlight) Color.parseColor("#B45309") else muted)
+                setPadding(0, dp(3), 0, 0)
+            })
+            setOnClickListener { onClick() }
         }
     }
 
     private fun makeCard(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(15), dp(14), dp(15), dp(14))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(16).toFloat()
@@ -415,7 +707,7 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = dp(14)
+                bottomMargin = dp(12)
             }
         }
     }
@@ -424,51 +716,10 @@ class MainActivity : Activity() {
         return TextView(this).apply {
             this.text = text
             typeface = FontManager.bold(this@MainActivity)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             setTextColor(ink)
             setPadding(0, 0, 0, dp(8))
         }
-    }
-
-    private fun makeActionRow(title: String, desc: String, btnLabel: String, onClick: () -> Unit): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-            setOnClickListener { onClick() }
-        }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        col.addView(TextView(this).apply {
-            text = title
-            typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTextColor(ink)
-        })
-        col.addView(TextView(this).apply {
-            text = desc
-            typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(muted)
-        })
-        row.addView(col)
-
-        val badge = TextView(this).apply {
-            text = btnLabel
-            typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(Color.WHITE)
-            setPadding(dp(14), dp(7), dp(14), dp(7))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(9).toFloat()
-                setColor(blue)
-            }
-        }
-        row.addView(badge)
-        row.tag = badge
-        return row
     }
 
     private fun makeSwitchRow(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
@@ -484,7 +735,7 @@ class MainActivity : Activity() {
         col.addView(TextView(this).apply {
             text = title
             typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             setTextColor(ink)
         })
         col.addView(TextView(this).apply {
@@ -495,11 +746,10 @@ class MainActivity : Activity() {
         })
         row.addView(col)
 
-        val sw = Switch(this).apply {
+        row.addView(Switch(this).apply {
             isChecked = checked
             setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
-        }
-        row.addView(sw)
+        })
         return row
     }
 
@@ -516,7 +766,7 @@ class MainActivity : Activity() {
         wrap.addView(TextView(this).apply {
             text = title
             typeface = tf()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             setTextColor(ink)
             setPadding(0, 0, 0, dp(8))
         })
@@ -531,16 +781,17 @@ class MainActivity : Activity() {
             }
             chunk.forEach { (key, label) ->
                 val selected = key == current
-                val chip = TextView(this).apply {
+                bar.addView(TextView(this).apply {
                     text = label
-                    typeface = tf()
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setTextColor(if (selected) Color.WHITE else ink)
+                    typeface = if (selected) FontManager.bold(this@MainActivity) else tf()
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                    setTextColor(if (selected) softPeachInk else ink)
                     gravity = Gravity.CENTER
                     setPadding(dp(8), dp(9), dp(8), dp(9))
                     background = GradientDrawable().apply {
                         cornerRadius = dp(10).toFloat()
-                        setColor(if (selected) blue else Color.parseColor("#EEF2F7"))
+                        setColor(if (selected) softPeach else navBg)
+                        if (selected) setStroke(dp(1.5f), accent)
                     }
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         marginEnd = dp(6)
@@ -548,8 +799,7 @@ class MainActivity : Activity() {
                     setOnClickListener {
                         if (!selected) onSelect(key)
                     }
-                }
-                bar.addView(chip)
+                })
             }
             if (chunk.size < 3) {
                 repeat(3 - chunk.size) {

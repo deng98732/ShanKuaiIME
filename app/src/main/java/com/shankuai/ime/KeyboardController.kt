@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.shankuai.ime.core.Candidate
 import com.shankuai.ime.core.ClipboardHistory
 import com.shankuai.ime.core.InputStateMachine
@@ -89,8 +90,26 @@ class KeyboardController(
     private lateinit var topBarDividerTop: View
     private lateinit var topBarDividerBottom: View
     private lateinit var topBarContentContainer: FrameLayout
+    private lateinit var mascotBubble: LinearLayout
+    private lateinit var mascotBubbleText: TextView
     private lateinit var mascotView: MascotView
     private lateinit var bodyContainer: FrameLayout
+
+    private var isToolbarExpanded = false
+    private var bubblePhraseIdx = 0
+    private val bubblePhrases = listOf("快点我，哼！", "哼，不理我吗", "工具藏我这呢~", "戳一下嘛")
+    private val showBubbleRunnable = object : Runnable {
+        override fun run() {
+            if (!canShowPeriodicBubble()) return
+            val msg = bubblePhrases[bubblePhraseIdx % bubblePhrases.size]
+            bubblePhraseIdx++
+            showMascotBubble(msg, autoHideMs = 2600L)
+            scheduleNextBubble()
+        }
+    }
+    private val hideBubbleRunnable = Runnable {
+        hideMascotBubble(animated = true)
+    }
 
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
@@ -161,19 +180,70 @@ class KeyboardController(
                 marginEnd = dp(4)
                 gravity = android.view.Gravity.BOTTOM
             }
-            contentDescription = "山快吉祥物"
+            contentDescription = "点击展开或收起功能栏"
             setOnClickListener {
-                feedback()
-                triggerHappy()
+                onMascotTapped()
             }
         }
 
-        topBarContentContainer = FrameLayout(context).apply {
+        val rightSlot = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
 
+        topBarContentContainer = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        mascotBubbleText = android.widget.TextView(context).apply {
+            text = "快点我，哼！"
+            typeface = FontManager.current(context, prefs.isBold)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(android.graphics.Color.parseColor("#9A3412"))
+            includeFontPadding = false
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(android.graphics.Color.parseColor("#FFFDF9"))
+                setStroke(dp(1), android.graphics.Color.parseColor("#D97757"))
+            }
+        }
+
+        mascotBubble = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+            ).apply {
+                marginStart = dp(2)
+            }
+            // Tiny pointer triangle dot beside the bubble
+            addView(View(context).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(android.graphics.Color.parseColor("#D97757"))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(5), dp(5)).apply {
+                    marginEnd = dp(3)
+                }
+            })
+            addView(mascotBubbleText)
+        }
+
+        rightSlot.addView(topBarContentContainer)
+        rightSlot.addView(mascotBubble)
+
         topBarWrapper.addView(mascotView)
-        topBarWrapper.addView(topBarContentContainer)
+        topBarWrapper.addView(rightSlot)
 
         topBarDividerBottom = View(context).apply {
             setBackgroundColor(theme.barDivider)
@@ -211,10 +281,13 @@ class KeyboardController(
             inputType = editorInfo?.inputType ?: 0,
             imeOptions = editorInfo?.imeOptions ?: 0
         )
+        // Always start collapsed for a clean minimal toolbar
+        isToolbarExpanded = false
         apply(state.onStartInput(spec, prefs.isEnglishDefault))
         captureCurrentClip()
         if (::rootLayout.isInitialized) {
             refreshAppearance()
+            scheduleNextBubble(initialDelayMs = 1400L)
         }
     }
 
@@ -248,9 +321,102 @@ class KeyboardController(
 
     private fun cancelAllTransient() {
         timers.cancelAll()
+        handler.removeCallbacks(showBubbleRunnable)
+        handler.removeCallbacks(hideBubbleRunnable)
+        hideMascotBubble(animated = false)
         longPressFiredKey = null
         activeBackspaceView = null
         popup.dismiss()
+    }
+
+    private fun canShowPeriodicBubble(): Boolean {
+        return ::mascotBubble.isInitialized &&
+            !isToolbarExpanded &&
+            !state.hasComposing &&
+            state.nextWordSuggestions.isEmpty() &&
+            state.panelMode == InputStateMachine.PanelMode.ALPHA &&
+            mascotBubble.isAttachedToWindow
+    }
+
+    private fun scheduleNextBubble(initialDelayMs: Long? = null) {
+        handler.removeCallbacks(showBubbleRunnable)
+        val delay = initialDelayMs ?: (5200L + kotlin.random.Random.nextLong(2600L))
+        handler.postDelayed(showBubbleRunnable, delay)
+    }
+
+    private fun showMascotBubble(message: String, autoHideMs: Long) {
+        if (!::mascotBubble.isInitialized || !::mascotBubbleText.isInitialized) return
+        handler.removeCallbacks(hideBubbleRunnable)
+        mascotBubbleText.text = message
+        mascotBubbleText.typeface = FontManager.current(context, prefs.isBold)
+        mascotBubble.animate().cancel()
+        mascotBubble.visibility = View.VISIBLE
+        mascotBubble.alpha = 0f
+        mascotBubble.scaleX = 0.72f
+        mascotBubble.scaleY = 0.72f
+        mascotBubble.pivotX = 0f
+        mascotBubble.pivotY = dp(14).toFloat()
+        mascotBubble.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(240L)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.35f))
+            .start()
+        if (autoHideMs > 0L) {
+            handler.postDelayed(hideBubbleRunnable, autoHideMs)
+        }
+    }
+
+    private fun hideMascotBubble(animated: Boolean) {
+        if (!::mascotBubble.isInitialized) return
+        handler.removeCallbacks(hideBubbleRunnable)
+        mascotBubble.animate().cancel()
+        if (!animated || mascotBubble.visibility != View.VISIBLE) {
+            mascotBubble.visibility = View.GONE
+            return
+        }
+        mascotBubble.animate()
+            .alpha(0f)
+            .scaleX(0.8f)
+            .scaleY(0.8f)
+            .setDuration(160L)
+            .withEndAction {
+                mascotBubble.visibility = View.GONE
+            }
+            .start()
+    }
+
+    private fun onMascotTapped() {
+        feedback()
+        if (state.hasComposing || state.nextWordSuggestions.isNotEmpty()) {
+            mascotView.triggerHappy()
+            return
+        }
+        isToolbarExpanded = !isToolbarExpanded
+        if (isToolbarExpanded) {
+            handler.removeCallbacks(showBubbleRunnable)
+            hideMascotBubble(animated = false)
+            mascotView.triggerHappy()
+            renderer.renderTopBarContent(
+                topBarContentContainer,
+                state,
+                renderConfig(),
+                isToolbarExpanded = true,
+                animateExpand = true
+            )
+        } else {
+            mascotView.triggerBounce(celebrate = false)
+            renderer.renderTopBarContent(
+                topBarContentContainer,
+                state,
+                renderConfig(),
+                isToolbarExpanded = false,
+                animateExpand = false
+            )
+            showMascotBubble("藏好啦！", autoHideMs = 1100L)
+            scheduleNextBubble(initialDelayMs = 5600L)
+        }
     }
 
     private fun apply(output: InputStateMachine.Output) {
@@ -288,9 +454,18 @@ class KeyboardController(
     private fun applyRender(scope: InputStateMachine.RenderScope) {
         if (!::rootLayout.isInitialized || scope == InputStateMachine.RenderScope.NONE) return
         val cfg = renderConfig()
+        if (state.hasComposing || state.nextWordSuggestions.isNotEmpty()) {
+            hideMascotBubble(animated = false)
+        }
         when (scope) {
             InputStateMachine.RenderScope.TOP_BAR -> {
-                renderer.renderTopBarContent(topBarContentContainer, state, cfg)
+                renderer.renderTopBarContent(
+                    topBarContentContainer,
+                    state,
+                    cfg,
+                    isToolbarExpanded = isToolbarExpanded,
+                    animateExpand = false
+                )
             }
             InputStateMachine.RenderScope.BODY -> {
                 // Rebuilding body replaces key views; cancel pending long-press and popup safely
@@ -301,10 +476,19 @@ class KeyboardController(
             }
             InputStateMachine.RenderScope.ALL -> {
                 cancelAllTransient()
-                renderer.renderTopBarContent(topBarContentContainer, state, cfg)
+                renderer.renderTopBarContent(
+                    topBarContentContainer,
+                    state,
+                    cfg,
+                    isToolbarExpanded = isToolbarExpanded,
+                    animateExpand = false
+                )
                 renderer.renderBody(bodyContainer, state, cfg)
             }
             InputStateMachine.RenderScope.NONE -> Unit
+        }
+        if (canShowPeriodicBubble()) {
+            scheduleNextBubble()
         }
     }
 

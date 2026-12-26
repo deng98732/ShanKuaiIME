@@ -106,7 +106,9 @@ class KeyboardViewRenderer(
     fun renderTopBarContent(
         container: FrameLayout,
         state: InputStateMachine,
-        cfg: RenderConfig
+        cfg: RenderConfig,
+        isToolbarExpanded: Boolean = false,
+        animateExpand: Boolean = false
     ) {
         container.removeAllViews()
         val hasComposing = state.hasComposing
@@ -178,7 +180,7 @@ class KeyboardViewRenderer(
                     callbacks.onClearComposing()
                 })
             }
-        } else {
+        } else if (isToolbarExpanded) {
             val toolsScroll = HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
@@ -190,6 +192,7 @@ class KeyboardViewRenderer(
 
             val clipCount = callbacks.getClipboardItems().size
             val clipLabel = if (clipCount > 0) "剪贴板 $clipCount" else "剪贴板"
+            val animatedViews = mutableListOf<View>()
 
             toolsRow.addView(
                 makeToolChip(
@@ -198,7 +201,7 @@ class KeyboardViewRenderer(
                     cfg = cfg
                 ) {
                     callbacks.onPasteClick()
-                }
+                }.also { animatedViews.add(it) }
             )
 
             toolsRow.addView(
@@ -208,13 +211,13 @@ class KeyboardViewRenderer(
                     cfg = cfg
                 ) {
                     callbacks.onPhrasesClick()
-                }
+                }.also { animatedViews.add(it) }
             )
 
             toolsRow.addView(
                 makeToolChip("☺", active = state.panelMode == InputStateMachine.PanelMode.EMOJI, cfg = cfg) {
                     callbacks.onToggleEmojiPanel()
-                }
+                }.also { animatedViews.add(it) }
             )
 
             toolsRow.addView(
@@ -224,12 +227,12 @@ class KeyboardViewRenderer(
                     cfg = cfg
                 ) {
                     callbacks.onEditPanelClick()
-                }
+                }.also { animatedViews.add(it) }
             )
 
             toolsRow.addView(makeToolChip("B", active = cfg.isBold, boldGlyph = true, cfg = cfg) {
                 callbacks.onToggleBold()
-            })
+            }.also { animatedViews.add(it) })
 
             toolsScroll.addView(toolsRow)
             row.addView(toolsScroll)
@@ -241,14 +244,33 @@ class KeyboardViewRenderer(
                     marginStart = dp(2)
                     marginEnd = dp(6)
                 }
-            })
+            }.also { animatedViews.add(it) })
 
             row.addView(makeIconChip("⚙", cfg = cfg) {
                 callbacks.onOpenSettings()
-            })
+            }.also { animatedViews.add(it) })
 
             row.addView(makeIconChip("⌄", cfg = cfg, isLast = true) {
                 callbacks.onHideKeyboard()
+            }.also { animatedViews.add(it) })
+
+            if (animateExpand) {
+                animatedViews.forEachIndexed { idx, v ->
+                    v.alpha = 0f
+                    v.translationX = -dp(14).toFloat()
+                    v.animate()
+                        .alpha(1f)
+                        .translationX(0f)
+                        .setStartDelay(idx * 28L)
+                        .setDuration(210L)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.2f))
+                        .start()
+                }
+            }
+        } else {
+            // Collapsed minimal state: keep clean open bar beside the mascot trigger
+            row.addView(View(context).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             })
         }
 
