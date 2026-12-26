@@ -26,6 +26,8 @@ class SummitGameView(
     interface Listener {
         fun onHudUpdate(strawberries: Int, total: Int, meters: Int, reachedSummit: Boolean)
         fun onStrawberryCollected(count: Int)
+        fun onCrystalShattered(count: Int)
+        fun onExpectedKeyChanged(activePinyin: String?, typedCount: Int, nextChar: Char?)
         fun onSummitReached(strawberries: Int, deaths: Int)
     }
 
@@ -61,6 +63,7 @@ class SummitGameView(
     private var lastHudMeters = -1
     private var lastHudStraw = -1
     private var lastHudSummit = false
+    private var lastCrystalKey: String = ""
     private var shakeTimer = 0f
     private var legPhase = 0f
 
@@ -87,6 +90,12 @@ class SummitGameView(
                 }
                 SummitGame.Event.DASH -> {
                     spawnSparks(game.playerX, game.playerY + 12f, Color.parseColor("#D97757"), 7)
+                }
+                SummitGame.Event.CRYSTAL_SHATTER -> {
+                    shakeTimer = 0.14f
+                    spawnSparks(game.playerX + 42f, game.playerY + 6f, Color.parseColor("#C084FC"), 14)
+                    spawnSparks(game.playerX + 42f, game.playerY + 6f, Color.parseColor("#FDE68A"), 10)
+                    listener?.onCrystalShattered(game.crystalsShattered)
                 }
                 SummitGame.Event.HURT -> {
                     shakeTimer = 0.22f
@@ -116,6 +125,13 @@ class SummitGameView(
                 if (sp.life > 0.5f) it.remove()
             }
 
+            val ac = game.activeCrystal
+            val crystalSig = if (ac == null) "" else "${ac.id}:${ac.typedCount}"
+            if (crystalSig != lastCrystalKey) {
+                lastCrystalKey = crystalSig
+                listener?.onExpectedKeyChanged(ac?.pinyin, ac?.typedCount ?: 0, ac?.nextChar)
+            }
+
             if (game.distanceMeters != lastHudMeters ||
                 game.strawberriesCollected != lastHudStraw ||
                 game.reachedSummit != lastHudSummit
@@ -135,13 +151,33 @@ class SummitGameView(
 
     fun dash() = game.triggerDash()
 
+    fun typeKey(ch: Char) {
+        val target = game.activeCrystal
+        val ev = game.onKeyTyped(ch)
+        if (ev == SummitGame.Event.CRYSTAL_HIT && target != null) {
+            spawnSparks(target.x, target.y, Color.parseColor("#FDE68A"), 6)
+        } else if (ev == SummitGame.Event.CRYSTAL_SHATTER && target != null) {
+            shakeTimer = 0.14f
+            spawnSparks(target.x, target.y, Color.parseColor("#C084FC"), 16)
+            spawnSparks(target.x, target.y, Color.parseColor("#FDE68A"), 10)
+            listener?.onCrystalShattered(game.crystalsShattered)
+        }
+        val ac = game.activeCrystal
+        lastCrystalKey = if (ac == null) "" else "${ac.id}:${ac.typedCount}"
+        listener?.onExpectedKeyChanged(ac?.pinyin, ac?.typedCount ?: 0, ac?.nextChar)
+        invalidate()
+    }
+
     fun restart() {
         game.reset()
         sparks.clear()
         lastHudMeters = -1
         lastHudStraw = -1
         lastHudSummit = false
+        lastCrystalKey = ""
         listener?.onHudUpdate(0, game.totalStrawberries, 0, false)
+        val ac = game.activeCrystal
+        listener?.onExpectedKeyChanged(ac?.pinyin, ac?.typedCount ?: 0, ac?.nextChar)
         invalidate()
     }
 
@@ -288,6 +324,13 @@ class SummitGameView(
             drawStrawberry(canvas, s.x, s.y + bob)
         }
 
+        // Floating purple pinyin crystals (type to shatter & refresh dash!)
+        for (c in game.crystals) {
+            if (c.shattered || c.x < cam - 40f || c.x > cam + 460f) continue
+            val bob = sin(time * 3.5f + c.id * 1.4f) * 3.5f
+            drawCrystal(canvas, c.x, c.y + bob, c)
+        }
+
         // Summit flag at the finish ridge
         drawSummitFlag(canvas, game.summitX, 206f, time)
 
@@ -380,6 +423,50 @@ class SummitGameView(
         canvas.drawRect(cx + 2f, cy + 2f, cx + 4f, cy + 4f, paint)
         paint.color = Color.parseColor("#4ADE80")
         canvas.drawRect(cx - 6f, cy - 9f, cx + 6f, cy - 5f, paint)
+    }
+
+    private fun drawCrystal(canvas: Canvas, cx: Float, cy: Float, c: SummitGame.Crystal) {
+        // Outer purple glow
+        paint.color = Color.argb(72, 168, 85, 247)
+        canvas.drawCircle(cx, cy, 19f, paint)
+        // Diamond pixel crystal body
+        spikePath.reset()
+        spikePath.moveTo(cx, cy - 16f)
+        spikePath.lineTo(cx + 12f, cy)
+        spikePath.lineTo(cx, cy + 16f)
+        spikePath.lineTo(cx - 12f, cy)
+        spikePath.close()
+        paint.color = Color.parseColor("#9333EA")
+        canvas.drawPath(spikePath, paint)
+        // Inner highlight facet
+        paint.color = Color.parseColor("#E9D5FF")
+        canvas.drawRect(cx - 4f, cy - 8f, cx, cy - 1f, paint)
+        paint.color = Color.parseColor("#C084FC")
+        canvas.drawRect(cx, cy - 6f, cx + 4f, cy + 4f, paint)
+
+        // Floating dark-plum typing tag above crystal
+        val tagW = (c.pinyin.length * 10f + 16f).coerceAtLeast(38f)
+        val left = cx - tagW * 0.5f
+        val top = cy - 40f
+        paint.color = Color.parseColor("#211A2E")
+        canvas.drawRect(left, top, left + tagW, top + 19f, paint)
+        paint.color = Color.parseColor("#D97757")
+        canvas.drawRect(left, top, left + tagW, top + 2f, paint)
+        canvas.drawRect(left, top + 17f, left + tagW, top + 19f, paint)
+        canvas.drawRect(left, top, left + 2f, top + 19f, paint)
+        canvas.drawRect(left + tagW - 2f, top, left + tagW, top + 19f, paint)
+
+        textPaint.textSize = 13f
+        val typed = c.pinyin.substring(0, c.typedCount.coerceAtMost(c.pinyin.length))
+        val remain = c.pinyin.substring(c.typedCount.coerceAtMost(c.pinyin.length))
+        val typedW = textPaint.measureText(typed)
+        val startX = cx - textPaint.measureText(c.pinyin) * 0.5f
+        if (typed.isNotEmpty()) {
+            textPaint.color = Color.parseColor("#FDE68A")
+            canvas.drawText(typed, startX, top + 14f, textPaint)
+        }
+        textPaint.color = Color.parseColor("#FFFDF9")
+        canvas.drawText(remain, startX + typedW, top + 14f, textPaint)
     }
 
     private fun drawSummitFlag(canvas: Canvas, x: Float, floorY: Float, time: Float) {

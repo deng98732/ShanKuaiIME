@@ -55,7 +55,30 @@ class SummitGameTest {
         g.reset()
         assertEquals(88f, g.playerX, 0.01f)
         assertEquals(0, g.strawberriesCollected)
+        assertEquals(0, g.crystalsShattered)
         assertFalse(g.strawberries[0].collected)
         assertFalse(g.reachedSummit)
+    }
+
+    @Test
+    fun onKeyTyped_cracksAndShattersNearestCrystalAndRefreshesDash() {
+        val g = SummitGame()
+        assertEquals("hi", g.activeCrystal?.pinyin)
+        assertEquals('h', g.expectedLetter)
+
+        // Wrong letter is safely ignored
+        assertEquals(SummitGame.Event.NONE, g.onKeyTyped('z'))
+        assertEquals('h', g.expectedLetter)
+
+        assertEquals(SummitGame.Event.CRYSTAL_HIT, g.onKeyTyped('h'))
+        assertEquals('i', g.expectedLetter)
+
+        // Use dash first to verify shatter refreshes it
+        g.triggerDash()
+        assertFalse(g.dashAvailable)
+
+        assertEquals(SummitGame.Event.CRYSTAL_SHATTER, g.onKeyTyped('i'))
+        assertEquals(1, g.crystalsShattered)
+        assertTrue(g.dashAvailable)
     }
 }

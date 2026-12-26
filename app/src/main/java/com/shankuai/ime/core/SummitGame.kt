@@ -26,12 +26,26 @@ class SummitGame {
 
     data class Afterimage(val x: Float, val y: Float, var alpha: Float)
 
+    data class Crystal(
+        val id: Int,
+        val x: Float,
+        val y: Float,
+        val pinyin: String,
+        var typedCount: Int = 0,
+        var shattered: Boolean = false
+    ) {
+        val nextChar: Char?
+            get() = if (!shattered && typedCount < pinyin.length) pinyin[typedCount] else null
+    }
+
     enum class Event {
         NONE,
         JUMP,
         DASH,
         SPRING,
         STRAWBERRY,
+        CRYSTAL_HIT,
+        CRYSTAL_SHATTER,
         HURT,
         SUMMIT
     }
@@ -68,6 +82,8 @@ class SummitGame {
         private set
     var strawberriesCollected: Int = 0
         private set
+    var crystalsShattered: Int = 0
+        private set
     var reachedSummit: Boolean = false
         private set
     var deathCount: Int = 0
@@ -86,7 +102,16 @@ class SummitGame {
     val platforms: List<Platform> = buildChapter1Platforms()
     val spikes: List<Spike> = buildChapter1Spikes()
     val strawberries: List<Strawberry> = buildChapter1Strawberries()
+    val crystals: List<Crystal> = buildChapter1Crystals()
     val afterimages: MutableList<Afterimage> = mutableListOf()
+
+    /** Returns the nearest intact crystal ahead within typing range. */
+    val activeCrystal: Crystal?
+        get() = crystals.firstOrNull { !it.shattered && it.x >= playerX - 24f && it.x <= playerX + 380f }
+
+    /** Next letter the player should type to crack [activeCrystal]. */
+    val expectedLetter: Char?
+        get() = activeCrystal?.nextChar
 
     init {
         reset()
@@ -105,6 +130,7 @@ class SummitGame {
         dashTimer = 0f
         distanceMeters = 0
         strawberriesCollected = 0
+        crystalsShattered = 0
         reachedSummit = false
         deathCount = 0
         runTimeSec = 0f
@@ -115,6 +141,32 @@ class SummitGame {
         afterimageSpawnTimer = 0f
         afterimages.clear()
         strawberries.forEach { it.collected = false }
+        crystals.forEach {
+            it.shattered = false
+            it.typedCount = 0
+        }
+    }
+
+    /** Processes a typed letter against the nearest intact crystal ahead. */
+    fun onKeyTyped(rawLetter: Char): Event {
+        if (reachedSummit) return Event.NONE
+        val c = activeCrystal ?: return Event.NONE
+        val ch = rawLetter.lowercaseChar()
+        val expected = c.nextChar ?: return Event.NONE
+        if (ch != expected) return Event.NONE
+        c.typedCount++
+        return if (c.typedCount >= c.pinyin.length) {
+            c.shattered = true
+            crystalsShattered++
+            dashAvailable = true
+            jumpsLeft = jumpsLeft.coerceAtLeast(1)
+            vy = vy.coerceAtMost(-90f)
+            lastEvent = Event.CRYSTAL_SHATTER
+            Event.CRYSTAL_SHATTER
+        } else {
+            lastEvent = Event.CRYSTAL_HIT
+            Event.CRYSTAL_HIT
+        }
     }
 
     fun queueJump() {
@@ -240,6 +292,25 @@ class SummitGame {
             }
         }
 
+        // Check crystals (dash smashes through; walking into intact crystal bounces back/hurts)
+        for (c in crystals) {
+            if (c.shattered) continue
+            val dx = pCx - c.x
+            val dy = pCy - c.y
+            if (dx * dx + dy * dy <= 24f * 24f) {
+                c.shattered = true
+                crystalsShattered++
+                dashAvailable = true
+                jumpsLeft = jumpsLeft.coerceAtLeast(1)
+                if (dashTimer > 0f) {
+                    lastEvent = Event.CRYSTAL_SHATTER
+                } else {
+                    vy = -210f
+                    lastEvent = Event.CRYSTAL_SHATTER
+                }
+            }
+        }
+
         // Spike collision or pit fall -> crisp instant respawn at checkpoint
         var hurt = playerY > 360f
         if (!hurt && dashTimer <= 0f) {
@@ -346,6 +417,16 @@ class SummitGame {
             Strawberry(10, 3020f, 168f),
             Strawberry(11, 3410f, 94f),
             Strawberry(12, 3790f, 118f)
+        )
+
+        private fun buildChapter1Crystals(): List<Crystal> = listOf(
+            Crystal(1, 270f, 200f, "hi"),
+            Crystal(2, 570f, 190f, "shan"),
+            Crystal(3, 1320f, 204f, "kuai"),
+            Crystal(4, 1820f, 190f, "yue"),
+            Crystal(5, 2500f, 178f, "feng"),
+            Crystal(6, 3090f, 196f, "xing"),
+            Crystal(7, 3620f, 192f, "yun")
         )
     }
 }

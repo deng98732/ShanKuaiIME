@@ -591,35 +591,129 @@ class MainActivity : Activity() {
             evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(250)
+                dp(235)
             )
-            listener = object : SummitGameView.Listener {
-                override fun onHudUpdate(strawberries: Int, total: Int, meters: Int, reachedSummit: Boolean) {
-                    hudText.text = "🍓 $strawberries/$total  ·  🏁 $meters/400m  ·  💧 ${prefs.summitInkDrops} 墨滴"
-                }
+        }
+        headerCard.addView(gameView)
 
-                override fun onStrawberryCollected(count: Int) {
-                    prefs.summitInkDrops += 5
-                    if (count > prefs.summitBestStrawberries) {
-                        prefs.summitBestStrawberries = count
-                    }
-                }
+        // Compact twilight typing bar linked to upcoming crystal letters
+        val keyButtons = mutableMapOf<Char, TextView>()
+        val crystalPrompt = TextView(this).apply {
+            text = "前方暂无水晶 · 准备起跳！"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Color.parseColor("#E9D5FF"))
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#211A2E"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(6)
+            }
+        }
+        headerCard.addView(crystalPrompt)
 
-                override fun onSummitReached(strawberries: Int, deaths: Int) {
-                    prefs.summitClears += 1
-                    prefs.summitInkDrops += 30
-                    if (strawberries > prefs.summitBestStrawberries) {
-                        prefs.summitBestStrawberries = strawberries
+        val miniKeysWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#1D192B"))
+            }
+        }
+        val keyRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        keyRows.forEachIndexed { rIdx, letters ->
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(32)
+                ).apply {
+                    if (rIdx > 0) topMargin = dp(4)
+                    if (rIdx == 1) setMargins(dp(10), dp(4), dp(10), 0)
+                    if (rIdx == 2) setMargins(dp(24), dp(4), dp(24), 0)
+                }
+            }
+            for (ch in letters) {
+                val tv = TextView(this).apply {
+                    text = ch.uppercaseChar().toString()
+                    typeface = FontManager.bold(this@MainActivity)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(Color.parseColor("#F1F5F9"))
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(6).toFloat()
+                        setColor(Color.parseColor("#322D45"))
                     }
-                    Toast.makeText(
-                        this@MainActivity,
-                        "登顶成功！奖励 +30 墨滴（历史最佳 $strawberries/12 🍓）",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                        marginStart = dp(2)
+                        marginEnd = dp(2)
+                    }
+                    setOnClickListener { gameView.typeKey(ch) }
+                }
+                keyButtons[ch] = tv
+                r.addView(tv)
+            }
+            miniKeysWrap.addView(r)
+        }
+        headerCard.addView(miniKeysWrap)
+
+        fun highlightKey(nextChar: Char?) {
+            for ((ch, tv) in keyButtons) {
+                val hot = nextChar != null && ch == nextChar.lowercaseChar()
+                tv.setTextColor(if (hot) Color.parseColor("#FFFDF9") else Color.parseColor("#F1F5F9"))
+                tv.background = GradientDrawable().apply {
+                    cornerRadius = dp(6).toFloat()
+                    setColor(if (hot) mascotCoral else Color.parseColor("#322D45"))
                 }
             }
         }
-        headerCard.addView(gameView)
+
+        gameView.listener = object : SummitGameView.Listener {
+            override fun onHudUpdate(strawberries: Int, total: Int, meters: Int, reachedSummit: Boolean) {
+                hudText.text = "🍓 $strawberries/$total  ·  🏁 $meters/400m  ·  💧 ${prefs.summitInkDrops} 墨滴"
+            }
+
+            override fun onStrawberryCollected(count: Int) {
+                prefs.summitInkDrops += 5
+                if (count > prefs.summitBestStrawberries) {
+                    prefs.summitBestStrawberries = count
+                }
+            }
+
+            override fun onCrystalShattered(count: Int) {
+                prefs.summitInkDrops += 3
+            }
+
+            override fun onExpectedKeyChanged(activePinyin: String?, typedCount: Int, nextChar: Char?) {
+                if (activePinyin == null) {
+                    crystalPrompt.text = "前方暂无水晶 · 准备跳跃！"
+                } else {
+                    crystalPrompt.text = "敲击破障：$activePinyin（下一个：${nextChar?.uppercaseChar() ?: '✓'}）"
+                }
+                highlightKey(nextChar)
+            }
+
+            override fun onSummitReached(strawberries: Int, deaths: Int) {
+                prefs.summitClears += 1
+                prefs.summitInkDrops += 30
+                if (strawberries > prefs.summitBestStrawberries) {
+                    prefs.summitBestStrawberries = strawberries
+                }
+                Toast.makeText(
+                    this@MainActivity,
+                    "登顶成功！奖励 +30 墨滴（历史最佳 $strawberries/12 🍓）",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
 
         val ctrlRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -632,7 +726,7 @@ class MainActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(ink)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(14), dp(12), dp(14))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
                 setColor(navBg)
@@ -649,7 +743,7 @@ class MainActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(cardBg)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(14), dp(12), dp(14))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
                 setColor(accent)
@@ -665,7 +759,7 @@ class MainActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(softPeachInk)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
                 setColor(softPeach)
@@ -680,9 +774,9 @@ class MainActivity : Activity() {
         content.addView(headerCard)
 
         val statsCard = makeCard()
-        statsCard.addView(sectionTitle("第一章 · 暖灯山脚（Phase 1）"))
+        statsCard.addView(sectionTitle("第一章 · 暖灯山脚（Phase 2：打字破障已上线）"))
         statsCard.addView(TextView(this).apply {
-            text = "历史最高草莓：${prefs.summitBestStrawberries}/12 🍓  ·  登顶次数：${prefs.summitClears}\n平时聊天每输入 10 个字自动掉落 1 滴墨滴，用于后续章节与山屋营地装扮。"
+            text = "历史最高草莓：${prefs.summitBestStrawberries}/12 🍓  ·  登顶次数：${prefs.summitClears}\n敲击紫色水晶对应的拼音高亮键即可瞬间震碎并刷新冲刺冷却（+3 墨滴）。"
             typeface = tf()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTextColor(muted)
