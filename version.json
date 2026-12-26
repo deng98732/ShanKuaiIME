@@ -1,8 +1,8 @@
 {
-  "versionCode": 15,
-  "versionName": "1.7.1",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.7.1/ShanKuaiIME-v1.7.1-release.apk",
-  "changelog": "新增拼音内部光标编辑（场景 B）：组合拼音时拖动空格键在顶部预览中移动内部光标 │ 修改拼错字母，候选词实时重算为正确中文，不再提交英文拼音或删空整段；无拼音时拖动空格继续移动输入框内光标",
-  "sha256": "d2feab5840db7d37608d0924a7b591a2f9f5ab551b8ca60e878c0cf120d11bd3",
+  "versionCode": 16,
+  "versionName": "1.8.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.8.0/ShanKuaiIME-v1.8.0-release.apk",
+  "changelog": "键盘顶栏功能键改为默认收起，点击吉祥物可循环展开/收起，闲置时周期性弹出可爱撒娇气泡提醒；设置页全新重设计为深棕顶栏 + Python 风格顶部导航（概览/外观/短语/词库/更新），右上角随时直达检查更新",
+  "sha256": "30171bbf859ebab0d7eec5f414ad0f98794c053daee088709c387b1a236678c6",
   "forceUpdate": false
 }
