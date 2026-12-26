@@ -48,6 +48,10 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getInt(KEY_DICT_COUNT, DEFAULT_DICT_COUNT)
         set(value) = sp.edit().putInt(KEY_DICT_COUNT, value).apply()
 
+    var mascotXp: Int
+        get() = sp.getInt(KEY_MASCOT_XP, 0)
+        set(value) = sp.edit().putInt(KEY_MASCOT_XP, value.coerceAtLeast(0)).apply()
+
     fun getQuickPhrases(): List<String> = com.shankuai.ime.core.QuickPhrases.parse(quickPhrasesRaw)
 
     override fun boostWord(word: String) {
@@ -74,6 +78,7 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_EN_DEFAULT = "en_default"
         const val KEY_QUICK_PHRASES = "quick_phrases"
         const val KEY_DICT_COUNT = "dict_entry_count"
+        const val KEY_MASCOT_XP = "mascot_xp"
         const val DEFAULT_DICT_COUNT = 200_000
 
         const val THEME_SYSTEM = "system"

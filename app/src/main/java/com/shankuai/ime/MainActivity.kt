@@ -22,6 +22,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.shankuai.ime.core.MascotPet
 import com.shankuai.ime.core.QuickPhrases
 import com.shankuai.ime.core.UpdateCheckResult
 import com.shankuai.ime.core.UpdateInfo
@@ -138,9 +139,11 @@ class MainActivity : Activity() {
             }
         }
         heroMascot = MascotView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(32))
+            evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
+            setBackdropColor(headerMascotBg)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(34))
             contentDescription = "点击吉祥物"
-            setOnClickListener { triggerHappy() }
+            setOnClickListener { triggerHappy(withFirework = true, bigFirework = false) }
         }
         mascotFrame.addView(heroMascot)
         header.addView(mascotFrame)
@@ -260,8 +263,11 @@ class MainActivity : Activity() {
         val enabled = isImeEnabled()
         val selected = isImeSelected()
         val dictCount = if (prefs.dictEntryCount > 0) "${prefs.dictEntryCount / 10000}w 词库" else "20w 词库"
+        val pet = MascotPet.progressForXp(prefs.mascotXp)
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val greeting = MascotPet.greetingForHour(hour)
 
-        // Hero welcome card
+        // Hero welcome card with mascot evolution & XP bar
         val heroCard = makeCard()
         val heroRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -272,18 +278,50 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         heroCol.addView(TextView(this).apply {
-            text = if (enabled && selected) "一切就绪，今天也写得顺手" else "两步开启山快输入法"
+            text = if (enabled && selected) "$greeting 今天也写得顺手" else "两步开启山快输入法"
             typeface = FontManager.bold(this@MainActivity)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(ink)
         })
         heroCol.addView(TextView(this).apply {
-            text = "Shantell Sans × 站酷快乐体 · 完全离线"
+            text = "Lv.${pet.level} ${pet.title} · 已累计 ${pet.xp} 经验"
             typeface = tf()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(muted)
-            setPadding(0, dp(3), 0, dp(8))
+            setTextColor(softPeachInk)
+            setPadding(0, dp(3), 0, dp(7))
         })
+        val xpTrack = LinearLayout(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(6).toFloat()
+                setColor(navBg)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(6)
+            ).apply {
+                marginEnd = dp(10)
+                bottomMargin = dp(9)
+            }
+        }
+        xpTrack.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(6).toFloat()
+                setColor(mascotCoral)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                pet.fraction.coerceIn(0.04f, 1f)
+            )
+        })
+        xpTrack.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (1f - pet.fraction.coerceIn(0.04f, 1f)).coerceAtLeast(0f)
+            )
+        })
+        heroCol.addView(xpTrack)
         val statusRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
@@ -560,8 +598,10 @@ class MainActivity : Activity() {
             }
         }
         badgeBox.addView(MascotView(this).apply {
+            evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
+            setBackdropColor(navBg)
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(42))
-            setOnClickListener { triggerHappy() }
+            setOnClickListener { triggerHappy(withFirework = true, bigFirework = false) }
         })
         updateCard.addView(badgeBox)
 

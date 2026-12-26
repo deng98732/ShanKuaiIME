@@ -20,6 +20,7 @@ import com.shankuai.ime.core.Candidate
 import com.shankuai.ime.core.ClipboardHistory
 import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.InputTypePolicy
+import com.shankuai.ime.core.MascotPet
 import com.shankuai.ime.core.PinyinEngine
 import com.shankuai.ime.core.RepeatTimerController
 import com.shankuai.ime.core.Scheduler
@@ -176,7 +177,9 @@ class KeyboardController(
         }
 
         mascotView = MascotView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(36)).apply {
+            evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
+            setBackdropColor(theme.barBg)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(40)).apply {
                 marginEnd = dp(4)
                 gravity = android.view.Gravity.BOTTOM
             }
@@ -273,6 +276,10 @@ class KeyboardController(
         topBarWrapper.setBackgroundColor(theme.barBg)
         topBarDividerTop.setBackgroundColor(theme.barDivider)
         topBarDividerBottom.setBackgroundColor(theme.barDivider)
+        if (::mascotView.isInitialized) {
+            mascotView.setBackdropColor(theme.barBg)
+            mascotView.evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
+        }
         applyRender(InputStateMachine.RenderScope.ALL)
     }
 
@@ -287,7 +294,51 @@ class KeyboardController(
         captureCurrentClip()
         if (::rootLayout.isInitialized) {
             refreshAppearance()
-            scheduleNextBubble(initialDelayMs = 1400L)
+            playJellyEntrance()
+            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val greeting = MascotPet.greetingForHour(hour)
+            handler.postDelayed({
+                if (canShowPeriodicBubble()) {
+                    showMascotBubble(greeting, autoHideMs = 2400L)
+                    scheduleNextBubble(initialDelayMs = 6200L)
+                }
+            }, 360L)
+        }
+    }
+
+    /** Subtle jelly spring-in when the keyboard pops up (restrained, not exaggerated). */
+    private fun playJellyEntrance() {
+        if (!::rootLayout.isInitialized) return
+        rootLayout.animate().cancel()
+        rootLayout.pivotX = rootLayout.width * 0.5f
+        rootLayout.pivotY = rootLayout.height.toFloat()
+        rootLayout.translationY = dp(16).toFloat()
+        rootLayout.scaleY = 0.94f
+        rootLayout.alpha = 0.92f
+        rootLayout.animate()
+            .translationY(0f)
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(260L)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.05f))
+            .start()
+    }
+
+    private fun awardMascotXp(points: Int) {
+        if (state.isPasswordField || points <= 0) return
+        val oldXp = prefs.mascotXp
+        val newXp = oldXp + points
+        prefs.mascotXp = newXp
+        val newStage = MascotPet.stageForXp(newXp)
+        if (::mascotView.isInitialized) {
+            mascotView.evolutionLevel = newStage.level
+            if (MascotPet.didLevelUp(oldXp, newXp)) {
+                mascotView.triggerHappy(withFirework = true, bigFirework = true)
+                showMascotBubble(MascotPet.levelUpMessage(newStage.level), autoHideMs = 3000L)
+                scheduleNextBubble(initialDelayMs = 7000L)
+            } else {
+                mascotView.triggerHappy(withFirework = true, bigFirework = false)
+            }
         }
     }
 
@@ -538,7 +589,7 @@ class KeyboardController(
         activeBackspaceView = view
         val startedWithComposing = state.hasComposing
         feedback()
-        if (::mascotView.isInitialized) mascotView.triggerSquash()
+        if (::mascotView.isInitialized) mascotView.triggerPacmanChomp()
         apply(state.onBackspaceStep())
         if (startedWithComposing && !state.hasComposing) {
             // Stop after clearing the last pinyin char so holding doesn't erase confirmed text
@@ -551,6 +602,7 @@ class KeyboardController(
                 return@startRepeatDelete
             }
             val wasComposing = state.hasComposing
+            if (::mascotView.isInitialized) mascotView.triggerPacmanChomp()
             apply(state.onBackspaceStep())
             if (wasComposing && !state.hasComposing) {
                 // Finished clearing remaining pinyin — pause repeat-delete before hitting committed text
@@ -565,7 +617,6 @@ class KeyboardController(
             activeBackspaceView = null
         }
         timers.stopRepeatDelete()
-        if (::mascotView.isInitialized) mascotView.triggerBounce(celebrate = false)
     }
 
     override fun onBackspaceSwipeLeft(view: View) {
@@ -644,17 +695,17 @@ class KeyboardController(
     }
 
     override fun onCommitCandidate(cand: Candidate) {
-        if (::mascotView.isInitialized) mascotView.triggerHappy()
+        awardMascotXp(cand.text.length.coerceAtLeast(1))
         apply(state.onCommitCandidate(cand))
     }
 
     override fun onCommitNextWord(word: String) {
-        if (::mascotView.isInitialized) mascotView.triggerHappy()
+        awardMascotXp(word.length.coerceAtLeast(1))
         apply(state.onCommitNextWord(word))
     }
 
     override fun onCommitEmoji(text: String) {
-        if (::mascotView.isInitialized) mascotView.triggerHappy()
+        awardMascotXp(1)
         apply(state.onCommitEmojiOrKaomoji(text))
     }
 
@@ -678,18 +729,19 @@ class KeyboardController(
 
     override fun onClipboardItemClick(text: String) {
         listener.onCommitText(text)
-        if (::mascotView.isInitialized) mascotView.triggerHappy()
+        awardMascotXp(1)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 
     override fun onTogglePinClipboardItem(text: String) {
         clipboardHistory.togglePin(text)
-        if (::mascotView.isInitialized) mascotView.triggerHappy()
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
         applyRender(InputStateMachine.RenderScope.BODY)
     }
 
     override fun onDeleteClipboardItem(text: String) {
         clipboardHistory.remove(text)
+        if (::mascotView.isInitialized) mascotView.triggerPacmanChomp()
         applyRender(InputStateMachine.RenderScope.ALL)
     }
 
@@ -697,6 +749,7 @@ class KeyboardController(
 
     override fun onClearClipboardHistory() {
         clipboardHistory.clear(keepPinned = true)
+        if (::mascotView.isInitialized) mascotView.triggerPacmanChomp()
         applyRender(InputStateMachine.RenderScope.ALL)
     }
 
@@ -708,7 +761,7 @@ class KeyboardController(
 
     override fun onPhraseItemClick(text: String) {
         listener.onCommitText(text)
-        if (::mascotView.isInitialized) mascotView.triggerHappy()
+        awardMascotXp(1)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 

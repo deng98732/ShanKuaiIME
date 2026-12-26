@@ -9,19 +9,25 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
  * Crisp pixel-art mascot view for ShanKuaiIME.
  *
  * Always uses the uniform warm terracotta coral (#D97757) palette across all themes,
- * with a grounded bottom-center squash-and-stretch bounce sequence:
- *   0ms Rest -> 35ms Squash -> 90ms Stretch -> 160ms Peak -> 260ms Settle.
+ * with:
+ * - Grounded bottom-center squash-and-stretch bounce sequence
+ * - Lightweight pixel firework particle bursts
+ * - Pac-Man chomp animation for backspace deletion
+ * - Evolution accessories for Lv.1..Lv.5
  */
 class MascotView(context: Context) : View(context) {
 
@@ -29,8 +35,16 @@ class MascotView(context: Context) : View(context) {
         IDLE,
         SQUASH,
         HAPPY,
-        BLINK
+        BLINK,
+        CHOMP
     }
+
+    private data class Particle(
+        val vx: Float,
+        val vy: Float,
+        val size: Float,
+        val color: Int
+    )
 
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Float): Float = v * density
@@ -59,10 +73,52 @@ class MascotView(context: Context) : View(context) {
         isAntiAlias = false
     }
 
+    private val sproutPaint = Paint().apply {
+        color = Color.parseColor(COLOR_SPROUT)
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val crownPaint = Paint().apply {
+        color = Color.parseColor(COLOR_SPARKLE)
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val particlePaint = Paint().apply {
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val chompCutPath = Path()
+    private val chompClearPaint = Paint().apply {
+        color = Color.parseColor("#F8F3EA")
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
     private var mood: Mood = Mood.IDLE
     private var showSparkles: Boolean = false
     private var showPuff: Boolean = false
     private var activeAnim: Animator? = null
+    private var fireworkAnim: ValueAnimator? = null
+    private var chompAnim: ValueAnimator? = null
+    private var chompProgress: Float = 0f
+    private var fireworkProgress: Float = 0f
+    private var particles: List<Particle> = emptyList()
+
+    var evolutionLevel: Int = 1
+        set(value) {
+            val clamped = value.coerceIn(1, 5)
+            if (field != clamped) {
+                field = clamped
+                invalidate()
+            }
+        }
+
+    fun setBackdropColor(color: Int) {
+        chompClearPaint.color = color
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private val blinkRunnable = object : Runnable {
@@ -102,12 +158,13 @@ class MascotView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         cancelAnimations()
+        fireworkAnim?.cancel()
+        chompAnim?.cancel()
         handler.removeCallbacksAndMessages(null)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        // Anchor squash-and-stretch at the bottom center so feet stay grounded on the baseline.
         pivotX = w * 0.5f
         pivotY = h - dp(4f)
     }
@@ -125,9 +182,7 @@ class MascotView(context: Context) : View(context) {
         handler.removeCallbacks(unblinkRunnable)
     }
 
-    /**
-     * Phase 1: Instant Q-bouncy squash down when a key is pressed (0ms -> 35ms).
-     */
+    /** Phase 1: Instant Q-bouncy squash down when a key is pressed (0ms -> 35ms). */
     fun triggerSquash() {
         cancelAnimations()
         mood = Mood.SQUASH
@@ -146,10 +201,7 @@ class MascotView(context: Context) : View(context) {
         }
     }
 
-    /**
-     * Full typing bounce sequence triggered on key up / tap:
-     * 35ms Squash -> 90ms Stretch -> 160ms Peak -> 260ms Settle.
-     */
+    /** Full typing bounce sequence triggered on key up / tap. */
     fun triggerBounce(celebrate: Boolean = false) {
         cancelAnimations()
         showPuff = false
@@ -230,15 +282,17 @@ class MascotView(context: Context) : View(context) {
         }
     }
 
-    /**
-     * Quick joyful bounce for word commit, clipboard paste, or mascot tap.
-     */
-    fun triggerHappy() {
+    /** Quick joyful bounce with optional pixel firework burst. */
+    fun triggerHappy(withFirework: Boolean = true, bigFirework: Boolean = false) {
         cancelAnimations()
         mood = Mood.SQUASH
         showPuff = true
         showSparkles = false
         invalidate()
+
+        if (withFirework) {
+            triggerFirework(big = bigFirework)
+        }
 
         val squash = AnimatorSet().apply {
             duration = 40L
@@ -260,9 +314,80 @@ class MascotView(context: Context) : View(context) {
         squash.start()
     }
 
-    /**
-     * Gentle snap back to rest if a touch is cancelled.
-     */
+    /** Lightweight pixel firework burst radiating around the mascot. */
+    fun triggerFirework(big: Boolean = false) {
+        fireworkAnim?.cancel()
+        val count = if (big) 16 else 9
+        val palette = intArrayOf(
+            Color.parseColor("#F59E0B"),
+            Color.parseColor("#D97757"),
+            Color.parseColor("#FB923C"),
+            Color.parseColor("#2F6F5E"),
+            Color.parseColor("#FDE68A")
+        )
+        particles = List(count) { i ->
+            val angle = (i.toFloat() / count) * (Math.PI * 2.0) + Random.nextFloat() * 0.35f
+            val speed = (if (big) 22f else 15f) + Random.nextFloat() * (if (big) 12f else 8f)
+            Particle(
+                vx = (cos(angle) * speed).toFloat(),
+                vy = (sin(angle) * speed - (if (big) 8f else 5f)).toFloat(),
+                size = if (big) dp(2.8f) else dp(2.2f),
+                color = palette[i % palette.size]
+            )
+        }
+        fireworkAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = if (big) 540L else 380L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                fireworkProgress = anim.animatedValue as Float
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    particles = emptyList()
+                    fireworkProgress = 0f
+                    invalidate()
+                }
+            })
+            start()
+        }
+    }
+
+    /** Pac-Man chomp animation when pressing backspace to delete text. */
+    fun triggerPacmanChomp() {
+        cancelAnimations()
+        chompAnim?.cancel()
+        mood = Mood.CHOMP
+        showPuff = false
+        showSparkles = false
+        chompProgress = 0f
+        invalidate()
+
+        chompAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 190L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                chompProgress = anim.animatedValue as Float
+                // Subtle forward/back chomp wobble
+                val wobble = sin(chompProgress * Math.PI).toFloat()
+                scaleX = 1f + wobble * 0.14f
+                scaleY = 1f - wobble * 0.08f
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    scaleX = 1f
+                    scaleY = 1f
+                    chompProgress = 0f
+                    mood = Mood.IDLE
+                    invalidate()
+                }
+            })
+            start()
+        }
+    }
+
+    /** Gentle snap back to rest if a touch is cancelled. */
     fun settleToRest() {
         cancelAnimations()
         mood = Mood.IDLE
@@ -291,8 +416,8 @@ class MascotView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        // Logical pixel grid: 14 wide x 9 tall (plus side margin for puffs/sparkles)
-        val unit = minOf((w - dp(10f)) / 14f, (h - dp(8f)) / 9f).coerceAtLeast(1f)
+        // Logical pixel grid: 14 wide x 9 tall (with room above for sprout/crown)
+        val unit = minOf((w - dp(10f)) / 14f, (h - dp(10f)) / 10f).coerceAtLeast(1f)
         val spriteW = unit * 14f
         val spriteH = unit * 9f
         val ox = (w - spriteW) * 0.5f
@@ -324,14 +449,36 @@ class MascotView(context: Context) : View(context) {
         px(8f, 7f, 1.15f, 2f, bodyPaint)
         px(10f, 7f, 1.15f, 2f, bodyPaint)
 
-        // Eyes by mood
+        // Evolution accessories (Lv.2 sprout, Lv.3+ gold crown, Lv.4+ side halo dots, Lv.5 top gleam)
+        when {
+            evolutionLevel == 2 -> {
+                px(6.6f, -0.4f, 0.8f, 1.4f, sproutPaint)
+                px(5.2f, -1.0f, 1.6f, 0.9f, sproutPaint)
+                px(7.4f, -1.3f, 1.5f, 0.9f, sproutPaint)
+            }
+            evolutionLevel >= 3 -> {
+                px(4.5f, 0.0f, 5f, 1.0f, crownPaint)
+                px(4.5f, -1.0f, 1.1f, 1.0f, crownPaint)
+                px(6.45f, -1.3f, 1.1f, 1.3f, crownPaint)
+                px(8.4f, -1.0f, 1.1f, 1.0f, crownPaint)
+            }
+        }
+        if (evolutionLevel >= 4) {
+            px(-0.8f, 1.2f, 0.8f, 0.8f, crownPaint)
+            px(14.0f, 1.2f, 0.8f, 0.8f, crownPaint)
+        }
+        if (evolutionLevel >= 5) {
+            px(2.4f, -1.4f, 0.75f, 0.75f, sproutPaint)
+            px(10.8f, -1.4f, 0.75f, 0.75f, sproutPaint)
+        }
+
+        // Eyes & mouth by mood
         when (mood) {
             Mood.IDLE -> {
                 px(4f, 2.3f, 1.1f, 2f, eyePaint)
                 px(9f, 2.3f, 1.1f, 2f, eyePaint)
             }
             Mood.SQUASH -> {
-                // Slightly wider cute squished eyes
                 px(3.9f, 2.7f, 1.3f, 1.25f, eyePaint)
                 px(8.8f, 2.7f, 1.3f, 1.25f, eyePaint)
             }
@@ -340,7 +487,6 @@ class MascotView(context: Context) : View(context) {
                 px(8.7f, 3.2f, 1.5f, 0.55f, eyePaint)
             }
             Mood.HAPPY -> {
-                // Cute pixel ^ ^ eyes
                 px(3.8f, 2.8f, 0.55f, 0.55f, eyePaint)
                 px(4.3f, 2.3f, 0.65f, 0.55f, eyePaint)
                 px(4.9f, 2.8f, 0.55f, 0.55f, eyePaint)
@@ -348,6 +494,26 @@ class MascotView(context: Context) : View(context) {
                 px(8.6f, 2.8f, 0.55f, 0.55f, eyePaint)
                 px(9.1f, 2.3f, 0.65f, 0.55f, eyePaint)
                 px(9.7f, 2.8f, 0.55f, 0.55f, eyePaint)
+            }
+            Mood.CHOMP -> {
+                // Determined Pac-Man chomp eye + animated wedge mouth on the right side
+                px(4.6f, 2.2f, 1.2f, 1.8f, eyePaint)
+                val mouthOpen = sin(chompProgress * Math.PI).toFloat().coerceIn(0f, 1f)
+                val cx = ox + 7.2f * unit
+                val cy = oy + 4.3f * unit
+                val spread = (0.3f + 2.1f * mouthOpen) * unit
+                chompCutPath.reset()
+                chompCutPath.moveTo(cx, cy)
+                chompCutPath.lineTo(ox + 14.2f * unit, cy - spread)
+                chompCutPath.lineTo(ox + 14.2f * unit, cy + spread)
+                chompCutPath.close()
+                canvas.drawPath(chompCutPath, chompClearPaint)
+
+                // Little pixel pellet flying into the Pac-Man mouth
+                val pelletX = 15.2f - chompProgress * 5.6f
+                if (pelletX > 9.4f) {
+                    px(pelletX, 3.7f, 1.15f, 1.15f, crownPaint)
+                }
             }
         }
 
@@ -366,6 +532,21 @@ class MascotView(context: Context) : View(context) {
             px(13.0f, 0.0f, 0.85f, 0.85f, sparklePaint)
             px(14.2f, 1.1f, 0.6f, 0.6f, sparklePaint)
         }
+
+        // Lightweight pixel firework particle burst
+        if (particles.isNotEmpty() && fireworkProgress > 0f) {
+            val centerX = w * 0.5f
+            val centerY = oy + 3.2f * unit
+            val alpha = ((1f - fireworkProgress) * 255f).toInt().coerceIn(0, 255)
+            val gravity = 18f * fireworkProgress * fireworkProgress * density
+            for (p in particles) {
+                particlePaint.color = p.color
+                particlePaint.alpha = alpha
+                val pxPos = centerX + p.vx * fireworkProgress * density
+                val pyPos = centerY + p.vy * fireworkProgress * density + gravity
+                canvas.drawRect(pxPos, pyPos, pxPos + p.size, pyPos + p.size, particlePaint)
+            }
+        }
     }
 
     companion object {
@@ -373,5 +554,6 @@ class MascotView(context: Context) : View(context) {
         const val COLOR_EYE = "#1A1614"
         const val COLOR_SPARKLE = "#F59E0B"
         const val COLOR_PUFF = "#DFC9B6"
+        const val COLOR_SPROUT = "#2F6F5E"
     }
 }
