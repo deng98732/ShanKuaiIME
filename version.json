@@ -1,8 +1,8 @@
 {
-  "versionCode": 22,
-  "versionName": "2.3.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.3.0/ShanKuaiIME-v2.3.0-release.apk",
-  "changelog": "上线《山快登顶》Phase 3：补齐第二章「绯云峭壁」（粉紫暮色云海 + 斜雨粒子）与第三章「星辉山顶」（破晓金光 + 星尘粒子）；顶部新增三章切换胶囊；新增 36 颗草莓图鉴进度条与分章最佳记录",
-  "sha256": "6cc7259c84a339b258b75b343afcd063d03e662bf6471927a1167bf0ba211714",
+  "versionCode": 23,
+  "versionName": "2.4.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.4.0/ShanKuaiIME-v2.4.0-release.apk",
+  "changelog": "上线《山快登顶》Phase 4 完整收官：新增「暖夜山屋营地」实时像素场景；用日常打字/闯关攒下的墨滴点亮篝火、暖光路灯、红漆邮箱与木屋彩灯；顶部新增复古深紫金角像素头像对话框，联动喜/怒/哀/乐自定义语录（轻点画面切换）",
+  "sha256": "33245c983967164b01823ad1fc077877dcc432a6d51b158873a6265bb0206f20",
   "forceUpdate": false
 }
