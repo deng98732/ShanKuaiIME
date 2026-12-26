@@ -1,8 +1,8 @@
 {
-  "versionCode": 17,
-  "versionName": "1.9.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v1.9.0/ShanKuaiIME-v1.9.0-release.apk",
-  "changelog": "打开输入法新增克制果冻弹性入场动画；新增轻量化像素烟花粒子绽放特效；退格删除与剪贴板删除联动「吃豆人」张嘴吞豆动效；新增吉祥物分时段问候与 Lv.1-Lv.5 养成进化体系（嫩芽/小皇冠/光环/升级大烟花）",
-  "sha256": "14327eeedf6648c79e0e487bf0d713f2fbb97c58cb547ed85015f87216a16274",
+  "versionCode": 18,
+  "versionName": "2.0.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.0.0/ShanKuaiIME-v2.0.0-release.apk",
+  "changelog": "加强果冻布丁弹性入场动画（440ms）；重做 Lv.1-Lv.5 高辨识度进化形态（嫩芽腮红/松烟披风/大皇冠与法杖/展开金翼）；吉祥物支持顶栏内自由拖拽、惯性甩动、重力下落与撞墙反弹吐槽；新增「语录」标签页，支持自定义喜怒哀乐台词、弹出间隔与触发开关；完善 AGENTS.md 工作流与验证规范",
+  "sha256": "364426be8983189ddfeaa1697406dbf8e2ca8742cb41fb2920a882e86dde304b",
   "forceUpdate": false
 }
