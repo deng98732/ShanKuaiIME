@@ -23,6 +23,7 @@ import com.shankuai.ime.core.Candidate
 import com.shankuai.ime.core.ClipboardHistory
 import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.QuickPhrases
+import com.shankuai.ime.core.RpgTextArt
 import com.shankuai.ime.core.SpaceCursorPolicy
 
 /**
@@ -75,6 +76,11 @@ class KeyboardViewRenderer(
         fun getQuickPhraseEntries(): List<QuickPhrases.Entry>
         fun onEditPanelClick()
         fun onEditAction(action: InputStateMachine.EditAction)
+        fun onToggleRpgPanel() {}
+        fun onSetRpgTab(tab: InputStateMachine.RpgTab) {}
+        fun onSetRpgBarPercent(percent: Int) {}
+        fun onCommitRpgText(text: String) {}
+        fun getRpgSourceText(): String = RpgTextArt.DEFAULT_BOX_SAMPLE
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -231,6 +237,16 @@ class KeyboardViewRenderer(
 
             toolsRow.addView(
                 makeToolChip(
+                    "框/条",
+                    active = state.panelMode == InputStateMachine.PanelMode.RPG,
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleRpgPanel()
+                }.also { animatedViews.add(it) }
+            )
+
+            toolsRow.addView(
+                makeToolChip(
                     "编辑",
                     active = state.panelMode == InputStateMachine.PanelMode.EDIT,
                     cfg = cfg
@@ -305,6 +321,7 @@ class KeyboardViewRenderer(
             InputStateMachine.PanelMode.CLIPBOARD -> buildClipboardPanel(cfg)
             InputStateMachine.PanelMode.PHRASES -> buildPhrasesPanel(cfg)
             InputStateMachine.PanelMode.EDIT -> buildEditPanel(cfg)
+            InputStateMachine.PanelMode.RPG -> buildRpgPanel(state, cfg)
         }
         container.addView(view)
     }
@@ -822,6 +839,130 @@ class KeyboardViewRenderer(
         return wrap
     }
 
+    private fun buildRpgPanel(state: InputStateMachine, cfg: RenderConfig): View {
+        val kh = keyHeightDp(cfg.heightMode)
+        val totalH = dp(kh * 4 + 28)
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, totalH)
+            setPadding(dp(6), dp(6), dp(6), dp(4))
+        }
+
+        // Top tab row
+        val tabRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(36)
+            ).apply { bottomMargin = dp(6) }
+        }
+        val tabs = listOf(
+            InputStateMachine.RpgTab.BOX to "RPG 框",
+            InputStateMachine.RpgTab.BAR to "进度条",
+            InputStateMachine.RpgTab.MOOD to "小剧场"
+        )
+        tabs.forEach { (tab, label) ->
+            tabRow.addView(
+                makeToolChip(
+                    label,
+                    active = state.rpgTab == tab,
+                    cfg = cfg
+                ) { callbacks.onSetRpgTab(tab) }
+            )
+        }
+        tabRow.addView(View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
+        tabRow.addView(makeToolChip("返回", active = false, cfg = cfg) {
+            callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+        })
+        root.addView(tabRow)
+
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        fun addRpgCard(title: String, payload: String, mono: Boolean = true) {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = statefulKeycapDrawable(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 9f)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(6) }
+                setOnClickListener {
+                    callbacks.feedback()
+                    callbacks.onCommitRpgText(payload)
+                }
+            }
+            card.addView(TextView(context).apply {
+                text = title
+                typeface = cfg.boldTypeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor(cfg.theme.mutedText)
+                includeFontPadding = false
+                setPadding(0, 0, 0, dp(3))
+            })
+            card.addView(TextView(context).apply {
+                text = payload
+                typeface = if (mono) Typeface.MONOSPACE else cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(cfg.theme.keyText)
+                includeFontPadding = false
+            })
+            content.addView(card)
+        }
+
+        when (state.rpgTab) {
+            InputStateMachine.RpgTab.BOX -> {
+                val src = callbacks.getRpgSourceText()
+                RpgTextArt.BoxStyle.values().forEach { style ->
+                    addRpgCard("${style.label} · 点此填入（来源：$src）", RpgTextArt.formatBox(src, style), mono = true)
+                }
+            }
+            InputStateMachine.RpgTab.BAR -> {
+                val pctRow = HorizontalScrollView(context).apply {
+                    isHorizontalScrollBarEnabled = false
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) }
+                }
+                val pctInner = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                RpgTextArt.BAR_PRESETS.forEach { p ->
+                    pctInner.addView(
+                        makeToolChip(
+                            "$p%",
+                            active = state.rpgBarPercent == p,
+                            cfg = cfg
+                        ) { callbacks.onSetRpgBarPercent(p) }
+                    )
+                }
+                pctRow.addView(pctInner)
+                content.addView(pctRow)
+                RpgTextArt.BarStyle.values().forEach { style ->
+                    addRpgCard(style.label, RpgTextArt.formatBar("进度", state.rpgBarPercent, style), mono = true)
+                }
+            }
+            InputStateMachine.RpgTab.MOOD -> {
+                RpgTextArt.MOOD_SCENES.forEach { scene ->
+                    addRpgCard("触发词：${scene.trigger} · ${scene.title}", scene.text, mono = true)
+                }
+            }
+        }
+
+        scroll.addView(content)
+        root.addView(scroll)
+        return root
+    }
+
     private fun makeCandidateView(
         text: String,
         isFirst: Boolean,
@@ -829,8 +970,14 @@ class KeyboardViewRenderer(
         onLongClick: (() -> Unit)? = null,
         onClick: () -> Unit
     ): TextView {
+        val display = if (text.contains('\n')) {
+            val firstLine = text.substringBefore('\n').trim()
+            if (firstLine.length > 10) firstLine.take(10) + "…" else "$firstLine…"
+        } else {
+            text
+        }
         return TextView(context).apply {
-            this.text = text
+            this.text = display
             typeface = cfg.typeface
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isFirst) 19f else 18f)
             setTextColor(if (isFirst) cfg.theme.accentText else cfg.theme.candidateText)

@@ -92,6 +92,9 @@ object CommandEngine {
                     out.add(Candidate(u, raw.length, 2000.0))
                     out.add(Candidate(u.replace("-", ""), raw.length, 1990.0))
                 }
+                else -> {
+                    out.addAll(RpgTextArt.evaluateSlashCommand(cmd, raw.length))
+                }
             }
             out.add(Candidate(raw, raw.length, -10.0))
             return out

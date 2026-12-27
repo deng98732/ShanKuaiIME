@@ -11,8 +11,9 @@ class InputStateMachine(
     initialEnglish: Boolean = false,
     private val quickPhrasesProvider: () -> String = { "" }
 ) {
-    enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES, EDIT }
+    enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES, EDIT, RPG }
     enum class EmojiTab { EMOJI, KAOMOJI }
+    enum class RpgTab { BOX, BAR, MOOD }
     enum class EditAction { SELECT_ALL, COPY, CUT, PASTE, LINE_START, LINE_END }
 
     enum class RenderScope {
@@ -44,6 +45,10 @@ class InputStateMachine(
     var panelMode: PanelMode = PanelMode.ALPHA
         private set
     var emojiTab: EmojiTab = EmojiTab.EMOJI
+        private set
+    var rpgTab: RpgTab = RpgTab.BOX
+        private set
+    var rpgBarPercent: Int = 80
         private set
     var symbolsPage: Int = 0
         private set
@@ -196,11 +201,13 @@ class InputStateMachine(
             val phraseHits = QuickPhrases.matchByCode(quickPhrasesProvider(), raw)
                 .mapIndexed { idx, txt -> Candidate(txt, raw.length, 980.0 - idx) }
             val bonus = CommandEngine.bonusCandidatesForPinyin(raw) + phraseHits
-            currentCandidates = if (bonus.isEmpty()) {
-                qr.candidates
-            } else {
-                (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(48)
-            }
+            currentCandidates = RpgTextArt.injectMoodExtra(
+                if (bonus.isEmpty()) {
+                    qr.candidates
+                } else {
+                    (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(48)
+                }
+            )
         }
         awaitingComposingAck = true
         val scope = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR
@@ -308,6 +315,25 @@ class InputStateMachine(
         panelMode = if (panelMode == PanelMode.EDIT) PanelMode.ALPHA else PanelMode.EDIT
         isCandidatesExpanded = false
         return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onToggleRpgPanel(): Output {
+        panelMode = if (panelMode == PanelMode.RPG) PanelMode.ALPHA else PanelMode.RPG
+        isCandidatesExpanded = false
+        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onSetRpgTab(tab: RpgTab): Output {
+        if (rpgTab == tab) return Output()
+        rpgTab = tab
+        return Output(render = RenderScope.BODY)
+    }
+
+    fun onSetRpgBarPercent(percent: Int): Output {
+        val clamped = percent.coerceIn(0, 100)
+        if (rpgBarPercent == clamped) return Output()
+        rpgBarPercent = clamped
+        return Output(render = RenderScope.BODY)
     }
 
     fun onEditAction(action: EditAction): Output {

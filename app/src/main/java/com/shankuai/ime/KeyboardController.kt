@@ -1130,6 +1130,30 @@ class KeyboardController(
         apply(state.onEditAction(action))
     }
 
+    override fun onToggleRpgPanel() {
+        apply(state.onToggleRpgPanel())
+    }
+
+    override fun onSetRpgTab(tab: InputStateMachine.RpgTab) {
+        apply(state.onSetRpgTab(tab))
+    }
+
+    override fun onSetRpgBarPercent(percent: Int) {
+        apply(state.onSetRpgBarPercent(percent))
+    }
+
+    override fun onCommitRpgText(text: String) {
+        listener.onCommitText(text)
+        awardMascotXp(2)
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
+    }
+
+    override fun getRpgSourceText(): String {
+        val clip = clipboardHistory.items().firstOrNull()?.replace('\n', ' ')?.trim()
+        return if (!clip.isNullOrEmpty() && clip.length <= 24) clip else com.shankuai.ime.core.RpgTextArt.DEFAULT_BOX_SAMPLE
+    }
+
     override fun onOpenSettings() {
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
