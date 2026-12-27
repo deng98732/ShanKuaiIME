@@ -1,8 +1,8 @@
 {
-  "versionCode": 27,
-  "versionName": "2.5.1",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.5.1/ShanKuaiIME-v2.5.1-release.apk",
-  "changelog": "紧急热修复：修复 v2.5.0 弹出键盘覆盖全屏的严重问题（IME decorView 恢复透明、weatherView 高度严锁键盘本体、onEvaluateFullscreenMode 关闭）；修复草稿模式下剪贴板/短语/RPG/拆词/魔法棒漏字进聊天框与退格左滑误删宿主文字；切输入框自动暂停草稿捕获；延迟同步 weatherView 高度避免布局回调重入；修复拆词炸弹与草稿截断劈裂 emoji；新增 [ime-window] / [layout] / [draft-boundary] 自动防线",
-  "sha256": "41cfbf27b4e2a68b83723d312d96f570e1dad2ab6795880776ee84a9c99bc1e8",
+  "versionCode": 28,
+  "versionName": "2.6.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.6.0/ShanKuaiIME-v2.6.0-release.apk",
+  "changelog": "山快 v2.6.0：① 剪贴板秒懂气泡（复制后 60 秒内顶栏空闲轻弹，支持验证码一键填入、纯算式直出结果、手机号脱敏、长文本/地址一键跳转拆词炸弹；严格跳过密码/敏感剪贴板并走 commitOrDraft 收口）；② 红漆邮箱·时光信箱（可将草稿/剪贴板投递给 7 天/30 天后的自己或马上拆信体验，到期时顶栏自动提醒拆信，并支持每天抽取今日像素签一键发送）；全部 26 套件 / 129 条单测与不变量校验通过",
+  "sha256": "554663297bac02e5dd0d0b6fde5f6775d2c426af2b324e2053b9155f8226a819",
   "forceUpdate": false
 }
