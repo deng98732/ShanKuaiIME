@@ -609,7 +609,7 @@ class KeyboardViewRenderer(
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(10), dp(8), dp(8), dp(8))
-                    background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 9f)
+                    background = statefulKeycapDrawable(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 9f)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -716,7 +716,7 @@ class KeyboardViewRenderer(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), dp(11), dp(10), dp(11))
-                background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                background = statefulKeycapDrawable(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
                     height = ViewGroup.LayoutParams.WRAP_CONTENT
