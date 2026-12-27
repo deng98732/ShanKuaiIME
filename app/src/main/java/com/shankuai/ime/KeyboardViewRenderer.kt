@@ -25,6 +25,7 @@ import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.QuickPhrases
 import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.RpgTextArt
+import com.shankuai.ime.core.SmartClipSuggester
 import com.shankuai.ime.core.SpaceCursorPolicy
 import com.shankuai.ime.core.TypingReceipt
 import com.shankuai.ime.core.WordTileBomb
@@ -99,6 +100,9 @@ class KeyboardViewRenderer(
         fun onDraftLaunch(wrapInBox: Boolean) {}
         fun onToggleWeather() {}
         fun isWeatherEnabled(): Boolean = true
+        fun getSmartClipSuggestion(): SmartClipSuggester.Suggestion? = null
+        fun onSmartClipApply(suggestion: SmartClipSuggester.Suggestion) {}
+        fun onSmartClipDismiss(sourceText: String) {}
         fun onToggleMagicPanel() {}
         fun getMagicSourceText(): String = ""
         fun lookupCharPinyin(ch: String): String? = null
@@ -370,10 +374,57 @@ class KeyboardViewRenderer(
                 }
             }
         } else {
-            // Collapsed minimal state: keep clean open bar beside the mascot trigger
-            row.addView(View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            })
+            val smart = callbacks.getSmartClipSuggestion()
+            if (smart != null) {
+                val pill = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(4), dp(6), dp(4))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(99).toFloat()
+                        setColor(theme.accentSoftBg)
+                        setStroke(dp(1), theme.accent)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        dp(32)
+                    ).apply { marginEnd = dp(4) }
+                    setOnClickListener {
+                        callbacks.feedback()
+                        callbacks.onSmartClipApply(smart)
+                    }
+                }
+                pill.addView(TextView(context).apply {
+                    text = smart.badgeText
+                    typeface = cfg.boldTypeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(theme.accent)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(0, 0, dp(6), 0)
+                })
+                pill.addView(TextView(context).apply {
+                    text = smart.kind.actionLabel
+                    typeface = cfg.boldTypeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setTextColor(theme.accentText)
+                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                    background = roundedBg(theme.accent, 99f)
+                })
+                row.addView(pill)
+                row.addView(View(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                })
+                row.addView(makeIconChip("✕", cfg = cfg, isLast = true) {
+                    callbacks.onSmartClipDismiss(smart.sourceText)
+                })
+            } else {
+                // Collapsed minimal state: keep clean open bar beside the mascot trigger
+                row.addView(View(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                })
+            }
         }
 
         bar.addView(row)

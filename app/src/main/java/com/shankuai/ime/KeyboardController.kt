@@ -129,6 +129,9 @@ class KeyboardController(
     )
     private var lastAppearanceKey: AppearanceKey? = null
     private var lastInputFieldSignature: String? = null
+    private var lastClipText: String? = null
+    private var lastClipCapturedMs: Long = 0L
+    private var dismissedClipText: String? = null
     private var idleGreetingRunnable: Runnable? = null
     private var jellyAnimator: android.animation.ValueAnimator? = null
 
@@ -245,7 +248,16 @@ class KeyboardController(
             }
             val txt = clip.getItemAt(0).coerceToText(context)?.toString()
             if (!ClipboardPrivacyPolicy.shouldRecord(state.isPasswordField, isSensitive, txt)) return
+            val cleaned = txt?.trim().orEmpty()
+            if (cleaned.isNotEmpty() && cleaned != lastClipText) {
+                lastClipText = cleaned
+                lastClipCapturedMs = android.os.SystemClock.uptimeMillis()
+                dismissedClipText = null
+            }
             clipboardHistory.record(txt)
+            if (::rootLayout.isInitialized && !isToolbarExpanded && !state.hasComposing) {
+                applyRender(InputStateMachine.RenderScope.TOP_BAR)
+            }
         } catch (_: Throwable) {
         }
     }
@@ -1337,6 +1349,35 @@ class KeyboardController(
             if (prefs.weatherEnabled) updateWeatherMode()
         }
         showMascotBubble(if (prefs.weatherEnabled) "天气窗开启~" else "天气窗已关闭", autoHideMs = 1200L)
+        applyRender(InputStateMachine.RenderScope.TOP_BAR)
+    }
+
+    override fun getSmartClipSuggestion(): com.shankuai.ime.core.SmartClipSuggester.Suggestion? {
+        return com.shankuai.ime.core.SmartClipSuggester.suggest(
+            rawText = lastClipText,
+            capturedAtMs = lastClipCapturedMs,
+            nowMs = android.os.SystemClock.uptimeMillis(),
+            isPasswordField = state.isPasswordField,
+            isSensitiveClip = false,
+            dismissedText = dismissedClipText
+        )
+    }
+
+    override fun onSmartClipApply(suggestion: com.shankuai.ime.core.SmartClipSuggester.Suggestion) {
+        dismissedClipText = suggestion.sourceText
+        if (suggestion.kind == com.shankuai.ime.core.SmartClipSuggester.Kind.WORD_BOMB) {
+            bombSession.load(suggestion.payload)
+            apply(state.onToggleBombPanel())
+            return
+        }
+        commitOrDraft(suggestion.payload)
+        awardMascotXp(1)
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        applyRender(InputStateMachine.RenderScope.TOP_BAR)
+    }
+
+    override fun onSmartClipDismiss(sourceText: String) {
+        dismissedClipText = sourceText
         applyRender(InputStateMachine.RenderScope.TOP_BAR)
     }
 
