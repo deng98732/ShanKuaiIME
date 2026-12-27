@@ -23,6 +23,7 @@ import com.shankuai.ime.core.Candidate
 import com.shankuai.ime.core.ClipboardHistory
 import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.QuickPhrases
+import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.RpgTextArt
 import com.shankuai.ime.core.SpaceCursorPolicy
 import com.shankuai.ime.core.WordTileBomb
@@ -88,6 +89,13 @@ class KeyboardViewRenderer(
         fun onBombSwapTileLeft(index: Int) {}
         fun onBombClearPicked() {}
         fun onBombCommit(text: String) {}
+        fun onToggleDraftPanel() {}
+        fun getDraftSession(): DraftPad.Session = DraftPad.Session()
+        fun onDraftSelectSlot(slot: Int) {}
+        fun onDraftToggleCapture() {}
+        fun onDraftPasteClip() {}
+        fun onDraftClearSlot() {}
+        fun onDraftLaunch(wrapInBox: Boolean) {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -265,6 +273,16 @@ class KeyboardViewRenderer(
 
             toolsRow.addView(
                 makeToolChip(
+                    if (callbacks.getDraftSession().isCapturing) "草稿•" else "草稿",
+                    active = state.panelMode == InputStateMachine.PanelMode.DRAFT || callbacks.getDraftSession().isCapturing,
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleDraftPanel()
+                }.also { animatedViews.add(it) }
+            )
+
+            toolsRow.addView(
+                makeToolChip(
                     "编辑",
                     active = state.panelMode == InputStateMachine.PanelMode.EDIT,
                     cfg = cfg
@@ -349,6 +367,20 @@ class KeyboardViewRenderer(
                     override fun onSwapTileLeft(index: Int) = callbacks.onBombSwapTileLeft(index)
                     override fun onClearPicked() = callbacks.onBombClearPicked()
                     override fun onCommitText(text: String) = callbacks.onBombCommit(text)
+                    override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+                    override fun feedback() = callbacks.feedback()
+                }
+            )
+            InputStateMachine.PanelMode.DRAFT -> creativePanels.buildDraftPadPanel(
+                dp(keyHeightDp(cfg.heightMode) * 4 + 28),
+                cfg,
+                object : CreativePanelsRenderer.DraftCallbacks {
+                    override fun getSession() = callbacks.getDraftSession()
+                    override fun onSelectSlot(slot: Int) = callbacks.onDraftSelectSlot(slot)
+                    override fun onToggleCapture() = callbacks.onDraftToggleCapture()
+                    override fun onPasteClip() = callbacks.onDraftPasteClip()
+                    override fun onClearSlot() = callbacks.onDraftClearSlot()
+                    override fun onLaunch(wrapInBox: Boolean) = callbacks.onDraftLaunch(wrapInBox)
                     override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
                     override fun feedback() = callbacks.feedback()
                 }

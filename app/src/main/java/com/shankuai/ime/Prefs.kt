@@ -38,6 +38,10 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getBoolean(KEY_EN_DEFAULT, false)
         set(value) = sp.edit().putBoolean(KEY_EN_DEFAULT, value).apply()
 
+    var draftPadRaw: String
+        get() = sp.getString(KEY_DRAFT_PAD, "").orEmpty()
+        set(value) = sp.edit().putString(KEY_DRAFT_PAD, value).apply()
+
     var quickPhrasesRaw: String
         get() = sp.getString(KEY_QUICK_PHRASES, null) ?: com.shankuai.ime.core.QuickPhrases.serialize(
             com.shankuai.ime.core.QuickPhrases.DEFAULTS
@@ -206,6 +210,7 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_SOUND = "sound"
         const val KEY_HINTS = "show_hints"
         const val KEY_EN_DEFAULT = "en_default"
+        const val KEY_DRAFT_PAD = "draft_pad_slots"
         const val KEY_QUICK_PHRASES = "quick_phrases"
         const val KEY_DICT_COUNT = "dict_entry_count"
         const val KEY_MASCOT_XP = "mascot_xp"

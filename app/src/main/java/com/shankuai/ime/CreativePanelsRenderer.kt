@@ -14,6 +14,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.WordTileBomb
 
 /**
@@ -34,6 +35,133 @@ class CreativePanelsRenderer(private val context: Context) {
         fun onCommitText(text: String)
         fun onClose()
         fun feedback()
+    }
+
+    interface DraftCallbacks {
+        fun getSession(): DraftPad.Session
+        fun onSelectSlot(slot: Int)
+        fun onToggleCapture()
+        fun onPasteClip()
+        fun onClearSlot()
+        fun onLaunch(wrapInBox: Boolean)
+        fun onClose()
+        fun feedback()
+    }
+
+    fun buildDraftPadPanel(
+        heightPx: Int,
+        cfg: KeyboardViewRenderer.RenderConfig,
+        cb: DraftCallbacks
+    ): View {
+        val session = cb.getSession()
+        val stats = session.stats()
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+
+        // Slots + close
+        val slotRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply {
+                bottomMargin = dp(6)
+            }
+        }
+        for (i in 0 until DraftPad.SLOT_COUNT) {
+            val hasText = session.textOf(i).isNotEmpty()
+            val label = if (hasText) "草稿${i + 1}•" else "草稿${i + 1}"
+            slotRow.addView(chip(label, active = session.activeSlot == i, cfg = cfg) {
+                cb.feedback()
+                cb.onSelectSlot(i)
+            })
+        }
+        slotRow.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        slotRow.addView(chip("返回", active = false, cfg = cfg) {
+            cb.feedback()
+            cb.onClose()
+        })
+        root.addView(slotRow)
+
+        // Sticky note card preview
+        val noteCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(cfg.theme.bubbleBg)
+                setStroke(dp(1), cfg.theme.bubbleBorder)
+            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                bottomMargin = dp(6)
+            }
+        }
+        val meta = if (session.isCapturing) {
+            "草稿模式已开启（打字先存这里）· ${stats.charCount} 字 / 约 ${stats.readSeconds} 秒"
+        } else {
+            "便利贴草稿纸 · ${stats.charCount} 字 / 约 ${stats.readSeconds} 秒读完"
+        }
+        noteCard.addView(TextView(context).apply {
+            text = meta
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextColor(cfg.theme.bubbleText)
+            setPadding(0, 0, 0, dp(4))
+        })
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val draftText = session.textOf()
+        scroll.addView(TextView(context).apply {
+            text = draftText.ifEmpty { "点下方「⌨ 写草稿」用正常拼音放心编辑，不会误触发送；改满意再点「🚀 整段发射」。" }
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextColor(if (draftText.isEmpty()) cfg.theme.mutedText else cfg.theme.bubbleText)
+        })
+        noteCard.addView(scroll)
+        root.addView(noteCard)
+
+        // Utility buttons
+        val utilRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply {
+                bottomMargin = dp(5)
+            }
+        }
+        fun utilBtn(label: String, weight: Float, accent: Boolean = false, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                typeface = if (accent) cfg.boldTypeface else cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(if (accent) cfg.theme.accentText else cfg.theme.keyText)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                background = statefulKeycap(
+                    if (accent) cfg.theme.accent else cfg.theme.keyFuncBg,
+                    if (accent) cfg.theme.accentPressed else cfg.theme.keyFuncPressed,
+                    if (accent) cfg.theme.accentLip else cfg.theme.keyFuncLip,
+                    8f
+                )
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                    marginEnd = dp(4)
+                }
+                setOnClickListener { cb.feedback(); onClick() }
+            }
+        utilRow.addView(utilBtn("粘贴进来", 1f) { cb.onPasteClip() })
+        utilRow.addView(utilBtn("清空", 0.7f) { cb.onClearSlot() })
+        utilRow.addView(utilBtn(if (session.isCapturing) "暂停草稿" else "⌨ 写草稿", 1.15f, accent = true) { cb.onToggleCapture() })
+        root.addView(utilRow)
+
+        val launchRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
+        }
+        launchRow.addView(utilBtn("套框发射", 1f) { cb.onLaunch(wrapInBox = true) })
+        launchRow.addView(utilBtn("🚀 整段发射", 1.8f, accent = true) { cb.onLaunch(wrapInBox = false) })
+        root.addView(launchRow)
+        return root
     }
 
     fun buildWordBombPanel(

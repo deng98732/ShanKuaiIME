@@ -86,6 +86,7 @@ class KeyboardController(
     private val renderer = KeyboardViewRenderer(context, this)
     private val clipboardHistory = ClipboardHistory(maxItems = 25)
     private val bombSession = com.shankuai.ime.core.WordTileBomb.Session()
+    private val draftSession = com.shankuai.ime.core.DraftPad.Session(prefs.draftPadRaw)
     private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         captureCurrentClip()
@@ -435,6 +436,9 @@ class KeyboardController(
         // Always start collapsed for a clean minimal toolbar
         isToolbarExpanded = false
         val startOut = state.onStartInput(spec, prefs.isEnglishDefault)
+        if (spec.isPassword && draftSession.isCapturing) {
+            draftSession.setCapturing(false)
+        }
         apply(startOut)
         captureCurrentClip()
         if (::rootLayout.isInitialized) {
@@ -828,14 +832,37 @@ class KeyboardController(
         try {
             for (effect in output.effects) {
                 when (effect) {
-                    is InputStateMachine.Effect.CommitText -> listener.onCommitText(effect.text)
+                    is InputStateMachine.Effect.CommitText -> {
+                        if (draftSession.isCapturing && !state.isPasswordField) {
+                            draftSession.append(effect.text)
+                            prefs.draftPadRaw = draftSession.serialize()
+                            val st = draftSession.stats()
+                            showMascotBubble("草稿 ${st.charCount}字 · ${st.readSeconds}秒", autoHideMs = 1500L)
+                        } else {
+                            listener.onCommitText(effect.text)
+                        }
+                    }
                     is InputStateMachine.Effect.SetComposing -> listener.onSetComposing(effect.text)
                     InputStateMachine.Effect.CancelComposing -> listener.onCancelComposing()
                     InputStateMachine.Effect.FinishComposing -> listener.onFinishComposing()
-                    InputStateMachine.Effect.DeleteBackward -> listener.onBackspace()
+                    InputStateMachine.Effect.DeleteBackward -> {
+                        if (draftSession.isCapturing && !state.isPasswordField) {
+                            draftSession.backspace()
+                            prefs.draftPadRaw = draftSession.serialize()
+                        } else {
+                            listener.onBackspace()
+                        }
+                    }
                     InputStateMachine.Effect.DeleteWordBackward -> listener.onDeleteWordBackward()
                     is InputStateMachine.Effect.PerformEditAction -> listener.onEditorEditAction(effect.action)
-                    InputStateMachine.Effect.Enter -> listener.onEnter()
+                    InputStateMachine.Effect.Enter -> {
+                        if (draftSession.isCapturing && !state.isPasswordField) {
+                            draftSession.newline()
+                            prefs.draftPadRaw = draftSession.serialize()
+                        } else {
+                            listener.onEnter()
+                        }
+                    }
                     InputStateMachine.Effect.HideKeyboard -> listener.onHideKeyboard()
                     InputStateMachine.Effect.SwitchNextIme -> listener.onSwitchNextIme()
                     InputStateMachine.Effect.CancelTimers -> cancelAllTransient()
@@ -1186,6 +1213,51 @@ class KeyboardController(
         listener.onCommitText(text)
         awardMascotXp(2)
         if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
+    }
+
+    override fun onToggleDraftPanel() {
+        apply(state.onToggleDraftPanel())
+    }
+
+    override fun getDraftSession(): com.shankuai.ime.core.DraftPad.Session = draftSession
+
+    override fun onDraftSelectSlot(slot: Int) {
+        draftSession.selectSlot(slot)
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onDraftToggleCapture() {
+        draftSession.setCapturing(!draftSession.isCapturing)
+        if (draftSession.isCapturing) {
+            showMascotBubble("草稿模式开启，放心打字！", autoHideMs = 1800L)
+            apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
+        } else {
+            applyRender(InputStateMachine.RenderScope.BODY)
+        }
+    }
+
+    override fun onDraftPasteClip() {
+        val clip = clipboardHistory.items().firstOrNull() ?: return
+        draftSession.append(clip)
+        prefs.draftPadRaw = draftSession.serialize()
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onDraftClearSlot() {
+        draftSession.clearActive()
+        prefs.draftPadRaw = draftSession.serialize()
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onDraftLaunch(wrapInBox: Boolean) {
+        val payload = draftSession.consumeForLaunch(wrapInBox)
+        prefs.draftPadRaw = draftSession.serialize()
+        if (payload.isNotEmpty()) {
+            listener.onCommitText(payload)
+            awardMascotXp(3)
+            if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        }
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 
