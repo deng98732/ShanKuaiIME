@@ -17,6 +17,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.TextMagicWand
+import com.shankuai.ime.core.TimeMailbox
 import com.shankuai.ime.core.TypingReceipt
 import com.shankuai.ime.core.WordTileBomb
 
@@ -65,6 +66,166 @@ class CreativePanelsRenderer(private val context: Context) {
         fun onSendReceipt(text: String)
         fun onClose()
         fun feedback()
+    }
+
+    interface MailboxCallbacks {
+        fun getDueLetters(): List<TimeMailbox.Letter>
+        fun getPendingCount(): Int
+        fun getDraftOrClipSource(): String
+        fun getFortune(): TimeMailbox.Fortune
+        fun onSendTimeLetter(delayDays: Int)
+        fun onOpenLetter(id: String)
+        fun onDrawNextFortune()
+        fun onCommitFortune(text: String)
+        fun onClose()
+        fun feedback()
+    }
+
+    fun buildMailboxPanel(
+        heightPx: Int,
+        cfg: KeyboardViewRenderer.RenderConfig,
+        cb: MailboxCallbacks
+    ): View {
+        val due = cb.getDueLetters()
+        val pending = cb.getPendingCount()
+        val fortune = cb.getFortune()
+        val src = cb.getDraftOrClipSource()
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply {
+                bottomMargin = dp(6)
+            }
+        }
+        head.addView(TextView(context).apply {
+            text = "📮 时光信箱 · 待收 $pending 封"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(cfg.theme.accent)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(chip("返回", active = false, cfg = cfg) {
+            cb.feedback()
+            cb.onClose()
+        })
+        root.addView(head)
+
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+        // Due letters section
+        due.forEach { letter ->
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(cfg.theme.bubbleBg)
+                    setStroke(dp(1.5f), cfg.theme.bubbleBorder)
+                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(6)
+                }
+                setOnClickListener {
+                    cb.feedback()
+                    cb.onOpenLetter(letter.id)
+                }
+            }
+            card.addView(TextView(context).apply {
+                text = "✉️ 来自过去的你（点此收起已读）"
+                typeface = cfg.boldTypeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor(cfg.theme.bubbleBorder)
+                setPadding(0, 0, 0, dp(3))
+            })
+            card.addView(TextView(context).apply {
+                text = letter.body
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(cfg.theme.bubbleText)
+            })
+            body.addView(card)
+        }
+
+        // Daily fortune slip card
+        val fortuneCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = statefulKeycap(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 10f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            }
+            setOnClickListener {
+                cb.feedback()
+                cb.onCommitFortune("【${fortune.title}】${fortune.message}")
+            }
+        }
+        fortuneCard.addView(TextView(context).apply {
+            text = "🎋 今日像素签 · ${fortune.title}"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(cfg.theme.accent)
+            setPadding(0, 0, 0, dp(2))
+        })
+        fortuneCard.addView(TextView(context).apply {
+            text = "${fortune.message}（点卡片发送）"
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(cfg.theme.keyText)
+        })
+        body.addView(fortuneCard)
+
+        // Source preview for sending a future letter
+        body.addView(TextView(context).apply {
+            text = if (src.isEmpty()) "先在「草稿」写一句话或复制一段文字，再点下面投递给未来~" else "待投递内容：${src.take(40)}${if (src.length > 40) "…" else ""}"
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextColor(cfg.theme.mutedText)
+            setPadding(dp(2), dp(2), dp(2), dp(4))
+        })
+
+        scroll.addView(body)
+        root.addView(scroll)
+
+        val btnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                topMargin = dp(4)
+            }
+        }
+        fun mailBtn(label: String, weight: Float, accent: Boolean = false, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                typeface = if (accent) cfg.boldTypeface else cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(if (accent) cfg.theme.accentText else cfg.theme.keyText)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                background = statefulKeycap(
+                    if (accent) cfg.theme.accent else cfg.theme.keyFuncBg,
+                    if (accent) cfg.theme.accentPressed else cfg.theme.keyFuncPressed,
+                    if (accent) cfg.theme.accentLip else cfg.theme.keyFuncLip,
+                    8f
+                )
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                    marginEnd = dp(4)
+                }
+                setOnClickListener { cb.feedback(); onClick() }
+            }
+        btnRow.addView(mailBtn("换一签", 0.9f) { cb.onDrawNextFortune() })
+        btnRow.addView(mailBtn("寄7天后", 1f, accent = true) { cb.onSendTimeLetter(7) })
+        btnRow.addView(mailBtn("寄30天后", 1f, accent = true) { cb.onSendTimeLetter(30) })
+        btnRow.addView(mailBtn("马上拆", 0.9f) { cb.onSendTimeLetter(0) })
+        root.addView(btnRow)
+        return root
     }
 
     fun buildReceiptPanel(

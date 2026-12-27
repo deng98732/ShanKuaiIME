@@ -27,6 +27,7 @@ import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.RpgTextArt
 import com.shankuai.ime.core.SmartClipSuggester
 import com.shankuai.ime.core.SpaceCursorPolicy
+import com.shankuai.ime.core.TimeMailbox
 import com.shankuai.ime.core.TypingReceipt
 import com.shankuai.ime.core.WordTileBomb
 
@@ -111,6 +112,16 @@ class KeyboardViewRenderer(
         fun getReceiptSnapshot(): TypingReceipt.Snapshot = TypingReceipt.Snapshot("", 0, 0, 0, 0, "")
         fun getReceiptStamp(): String = "蓄力待发星"
         fun onSendReceipt(text: String) {}
+        fun onToggleMailboxPanel() {}
+        fun getDueMailCount(): Int = 0
+        fun getDueLetters(): List<TimeMailbox.Letter> = emptyList()
+        fun getPendingMailCount(): Int = 0
+        fun getMailSourceText(): String = ""
+        fun getCurrentFortune(): TimeMailbox.Fortune = TimeMailbox.FORTUNES.first()
+        fun onSendTimeLetter(delayDays: Int) {}
+        fun onOpenMailLetter(id: String) {}
+        fun onDrawNextFortune() {}
+        fun onCommitFortune(text: String) {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -316,6 +327,17 @@ class KeyboardViewRenderer(
                 }.also { animatedViews.add(it) }
             )
 
+            val dueCount = callbacks.getDueMailCount()
+            toolsRow.addView(
+                makeToolChip(
+                    if (dueCount > 0) "信箱 $dueCount" else "信箱",
+                    active = state.panelMode == InputStateMachine.PanelMode.MAILBOX || dueCount > 0,
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleMailboxPanel()
+                }.also { animatedViews.add(it) }
+            )
+
             toolsRow.addView(
                 makeToolChip(
                     "编辑",
@@ -374,8 +396,48 @@ class KeyboardViewRenderer(
                 }
             }
         } else {
+            val dueCount = callbacks.getDueMailCount()
             val smart = callbacks.getSmartClipSuggestion()
-            if (smart != null) {
+            if (dueCount > 0) {
+                val mailPill = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(4), dp(6), dp(4))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(99).toFloat()
+                        setColor(theme.bubbleBg)
+                        setStroke(dp(1), theme.bubbleBorder)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        dp(32)
+                    )
+                    setOnClickListener {
+                        callbacks.feedback()
+                        callbacks.onToggleMailboxPanel()
+                    }
+                }
+                mailPill.addView(TextView(context).apply {
+                    text = "✉️ 收到 $dueCount 封时光来信"
+                    typeface = cfg.boldTypeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(theme.bubbleText)
+                    setPadding(0, 0, dp(6), 0)
+                })
+                mailPill.addView(TextView(context).apply {
+                    text = "拆开"
+                    typeface = cfg.boldTypeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setTextColor(theme.accentText)
+                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                    background = roundedBg(theme.bubbleBorder, 99f)
+                })
+                row.addView(mailPill)
+                row.addView(View(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                })
+            } else if (smart != null) {
                 val pill = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -495,6 +557,22 @@ class KeyboardViewRenderer(
                     override fun getSnapshot() = callbacks.getReceiptSnapshot()
                     override fun getStamp() = callbacks.getReceiptStamp()
                     override fun onSendReceipt(text: String) = callbacks.onSendReceipt(text)
+                    override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+                    override fun feedback() = callbacks.feedback()
+                }
+            )
+            InputStateMachine.PanelMode.MAILBOX -> creativePanels.buildMailboxPanel(
+                dp(keyHeightDp(cfg.heightMode) * 4 + 28),
+                cfg,
+                object : CreativePanelsRenderer.MailboxCallbacks {
+                    override fun getDueLetters() = callbacks.getDueLetters()
+                    override fun getPendingCount() = callbacks.getPendingMailCount()
+                    override fun getDraftOrClipSource() = callbacks.getMailSourceText()
+                    override fun getFortune() = callbacks.getCurrentFortune()
+                    override fun onSendTimeLetter(delayDays: Int) = callbacks.onSendTimeLetter(delayDays)
+                    override fun onOpenLetter(id: String) = callbacks.onOpenMailLetter(id)
+                    override fun onDrawNextFortune() = callbacks.onDrawNextFortune()
+                    override fun onCommitFortune(text: String) = callbacks.onCommitFortune(text)
                     override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
                     override fun feedback() = callbacks.feedback()
                 }

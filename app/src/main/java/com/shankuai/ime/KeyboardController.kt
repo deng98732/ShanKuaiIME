@@ -132,6 +132,7 @@ class KeyboardController(
     private var lastClipText: String? = null
     private var lastClipCapturedMs: Long = 0L
     private var dismissedClipText: String? = null
+    private var fortuneOffset: Int = 0
     private var idleGreetingRunnable: Runnable? = null
     private var jellyAnimator: android.animation.ValueAnimator? = null
 
@@ -1416,6 +1417,68 @@ class KeyboardController(
     override fun onSendReceipt(text: String) {
         listener.onCommitText(text) // invariant-exempt: receipt launch always sends to host chat (expires: never)
         if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = true)
+        apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
+    }
+
+    override fun onToggleMailboxPanel() {
+        apply(state.onToggleMailboxPanel())
+    }
+
+    override fun getDueMailCount(): Int {
+        val letters = com.shankuai.ime.core.TimeMailbox.parse(prefs.timeMailboxRaw)
+        return com.shankuai.ime.core.TimeMailbox.dueLetters(letters, System.currentTimeMillis()).size
+    }
+
+    override fun getDueLetters(): List<com.shankuai.ime.core.TimeMailbox.Letter> {
+        val letters = com.shankuai.ime.core.TimeMailbox.parse(prefs.timeMailboxRaw)
+        return com.shankuai.ime.core.TimeMailbox.dueLetters(letters, System.currentTimeMillis())
+    }
+
+    override fun getPendingMailCount(): Int {
+        val letters = com.shankuai.ime.core.TimeMailbox.parse(prefs.timeMailboxRaw)
+        return com.shankuai.ime.core.TimeMailbox.pendingCount(letters, System.currentTimeMillis())
+    }
+
+    override fun getMailSourceText(): String {
+        val draft = draftSession.textOf().trim()
+        if (draft.isNotEmpty()) return draft
+        return clipboardHistory.items().firstOrNull()?.trim().orEmpty()
+    }
+
+    override fun getCurrentFortune(): com.shankuai.ime.core.TimeMailbox.Fortune =
+        com.shankuai.ime.core.TimeMailbox.drawDailyFortune(todayDayKey(), fortuneOffset)
+
+    override fun onSendTimeLetter(delayDays: Int) {
+        val src = getMailSourceText().ifEmpty { "愿未来的你一切顺利，记得少熬夜！" }
+        val now = System.currentTimeMillis()
+        val letter = com.shankuai.ime.core.TimeMailbox.createLetter("m$now", src, now, delayDays) ?: return
+        val existing = com.shankuai.ime.core.TimeMailbox.parse(prefs.timeMailboxRaw)
+        prefs.timeMailboxRaw = com.shankuai.ime.core.TimeMailbox.serialize(
+            com.shankuai.ime.core.TimeMailbox.addLetter(existing, letter)
+        )
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        val msg = if (delayDays == 0) "信已寄达，快拆开看看~" else "已投递！${delayDays} 天后提醒你拆信"
+        showMascotBubble(msg, autoHideMs = 1800L)
+        applyRender(InputStateMachine.RenderScope.ALL)
+    }
+
+    override fun onOpenMailLetter(id: String) {
+        val existing = com.shankuai.ime.core.TimeMailbox.parse(prefs.timeMailboxRaw)
+        prefs.timeMailboxRaw = com.shankuai.ime.core.TimeMailbox.serialize(
+            com.shankuai.ime.core.TimeMailbox.markOpened(existing, id)
+        )
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        applyRender(InputStateMachine.RenderScope.ALL)
+    }
+
+    override fun onDrawNextFortune() {
+        fortuneOffset++
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onCommitFortune(text: String) {
+        commitOrDraft(text)
+        awardMascotXp(1)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 
