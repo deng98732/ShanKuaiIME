@@ -55,6 +55,12 @@ class DraftPadTest {
         s.append("a".repeat(DraftPad.MAX_DRAFT_LEN + 50))
         assertEquals(DraftPad.MAX_DRAFT_LEN, s.textOf().length)
 
+        // Emoji sitting right across the MAX_DRAFT_LEN boundary must not be sliced
+        val emojiEdge = "a".repeat(DraftPad.MAX_DRAFT_LEN - 1) + "🎉"
+        val safe = DraftPad.safeTake(emojiEdge, DraftPad.MAX_DRAFT_LEN)
+        assertEquals(DraftPad.MAX_DRAFT_LEN - 1, safe.length)
+        assertTrue(safe.none { Character.isHighSurrogate(it) })
+
         val st = DraftPad.statsFor("你好呀 今天开心")
         assertEquals(8, st.charCount)
         assertEquals(7, st.nonSpaceCount)

@@ -1373,7 +1373,7 @@ class KeyboardController(
     }
 
     override fun onSendReceipt(text: String) {
-        listener.onCommitText(text)
+        listener.onCommitText(text) // invariant-exempt: receipt launch always sends to host chat (expires: never)
         if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = true)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }

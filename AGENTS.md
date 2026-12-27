@@ -18,6 +18,7 @@
 | 主题色单源 + 对比度 ≥ 4.5:1 + 深色气泡防刺眼 | `ThemePalette` + `ThemePaletteTest` + `[theme]` | Arch / Test / Check |
 | 点击型键帽按下下沉 | `statefulKeycapDrawable` + `[keycap]` | Check |
 | 剪贴板敏感拦截 / 手势条避让 | `ClipboardPrivacyPolicy` + `ClipboardPrivacyPolicyTest` + `[privacy]` `[insets]` | Arch / Test / Check |
-| 单音节不截断 / 词频不劫持 / 连删不毁键 / 弹入锁 `scaleX=alpha=1` | `PinyinEngineTest` / `InputStateMachineTest` / `BouncePolicyTest` | Test |
+| `decorView` 保持透明 / 天气层禁 `MATCH_PARENT` / 布局回调延后 `post` / 提交收口 `commitOrDraft` | `check_invariants.py` `[ime-window]` `[layout]` `[draft-boundary]` | Check |
+| 单音节不截断 / 词频不劫持 / 连删不毁键 / emoji 不断裂 / 弹入锁 `scaleX=alpha=1` | `PinyinEngineTest` / `InputStateMachineTest` / `WordTileBombTest` / `DraftPadTest` / `BouncePolicyTest` | Test |
 | `build.gradle.kts` / `version.json` / `README` 测试数同步 & tag 唯一 | `check_invariants.py` `[version]` `[docs]` + `release.ps1` | Check |
 | 设计先预览 / 发布顺序 / 词库与密钥禁改 | 本文件 | Doc |

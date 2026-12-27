@@ -188,6 +188,26 @@ def check_ime_window_safety(root: Path, errors: list[str]) -> None:
                 "[ime-window] KeyboardController.kt: weatherView must not use MATCH_PARENT height inside WRAP_CONTENT bodyHost. "
                 "Mirror bodyContainer height via OnLayoutChangeListener instead."
             )
+        # Disallow direct listener.onCommitText() bypassing commitOrDraft() (draft-mode leak)
+        allowed_commit_fns = {"commitOrDraft", "onDraftLaunch"}
+        fn_re = re.compile(r"^    (?:private\s+|internal\s+|override\s+)?fun\s+([A-Za-z0-9_]+)\s*\(")
+        current_fn = ""
+        for idx, line in enumerate(text.splitlines(), start=1):
+            m = fn_re.search(line)
+            if m:
+                current_fn = m.group(1)
+            if "listener.onCommitText(" in line and "invariant-exempt" not in line and current_fn not in allowed_commit_fns:
+                errors.append(
+                    f"[draft-boundary] KeyboardController.kt:{idx} (in `{current_fn}`): direct listener.onCommitText() bypasses Draft Mode. "
+                    "Call commitOrDraft(text) instead."
+                )
+        # Disallow synchronous layoutParams mutation inside addOnLayoutChangeListener
+        layout_block = re.search(r"addOnLayoutChangeListener\s*\{([\s\S]{0,450}?)\n        \}", text)
+        if layout_block and "layoutParams =" in layout_block.group(1) and ".post" not in layout_block.group(1):
+            errors.append(
+                "[layout] KeyboardController.kt: mutating layoutParams synchronously inside addOnLayoutChangeListener. "
+                "Wrap the update inside view.post { ... }."
+            )
 
 
 def check_version_sync(root: Path, errors: list[str]) -> None:

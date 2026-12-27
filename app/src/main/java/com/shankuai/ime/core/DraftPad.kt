@@ -25,13 +25,23 @@ object DraftPad {
         return Stats(cpCount, nonSpace, seconds)
     }
 
+    /** Truncates to at most [maxLen] UTF-16 chars without splitting an emoji surrogate pair. */
+    fun safeTake(text: String, maxLen: Int = MAX_DRAFT_LEN): String {
+        if (text.length <= maxLen) return text
+        var end = maxLen
+        if (end > 0 && Character.isHighSurrogate(text[end - 1])) {
+            end--
+        }
+        return text.substring(0, end)
+    }
+
     fun parseSlots(raw: String?): MutableList<String> {
         val out = MutableList(SLOT_COUNT) { "" }
         if (raw.isNullOrEmpty()) return out
         val parts = raw.split(RECORD_SEP)
         for (i in 0 until SLOT_COUNT) {
             if (i < parts.size) {
-                out[i] = parts[i].take(MAX_DRAFT_LEN)
+                out[i] = safeTake(parts[i], MAX_DRAFT_LEN)
             }
         }
         return out
@@ -40,7 +50,7 @@ object DraftPad {
     fun serializeSlots(slots: List<String>): String =
         (0 until SLOT_COUNT)
             .joinToString(RECORD_SEP) { idx ->
-                slots.getOrElse(idx) { "" }.replace(RECORD_SEP, "").take(MAX_DRAFT_LEN)
+                safeTake(slots.getOrElse(idx) { "" }.replace(RECORD_SEP, ""), MAX_DRAFT_LEN)
             }
 
     class Session(initialRaw: String? = null) {
@@ -66,7 +76,7 @@ object DraftPad {
             val sanitized = text.replace(RECORD_SEP, "")
             val cur = slots[activeSlot]
             if (cur.length >= MAX_DRAFT_LEN) return
-            slots[activeSlot] = (cur + sanitized).take(MAX_DRAFT_LEN)
+            slots[activeSlot] = safeTake(cur + sanitized, MAX_DRAFT_LEN)
         }
 
         fun backspace() {
@@ -94,7 +104,7 @@ object DraftPad {
         }
 
         fun replaceActive(text: String) {
-            slots[activeSlot] = text.replace(RECORD_SEP, "").take(MAX_DRAFT_LEN)
+            slots[activeSlot] = safeTake(text.replace(RECORD_SEP, ""), MAX_DRAFT_LEN)
         }
 
         fun clearActive() {
