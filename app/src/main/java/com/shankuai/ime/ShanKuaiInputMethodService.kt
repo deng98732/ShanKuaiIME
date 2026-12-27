@@ -1,6 +1,7 @@
 package com.shankuai.ime
 
 import android.content.res.Configuration
+import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
@@ -207,11 +208,15 @@ class ShanKuaiInputMethodService : InputMethodService(), KeyboardController.List
     }
 
     override fun onBackgroundColorChanged(color: Int) {
+        // Never paint the full-screen IME decorView opaque (it covers the host app!).
+        // Keep decorView transparent so only rootLayout renders the keyboard tray color.
         try {
-            window?.window?.decorView?.setBackgroundColor(color)
+            window?.window?.decorView?.setBackgroundColor(Color.TRANSPARENT)
         } catch (_: Throwable) {
         }
     }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onSwitchNextIme() {
         try {

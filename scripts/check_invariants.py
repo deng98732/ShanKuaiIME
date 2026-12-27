@@ -170,6 +170,26 @@ def check_core_purity(root: Path, errors: list[str]) -> None:
                 )
 
 
+def check_ime_window_safety(root: Path, errors: list[str]) -> None:
+    svc = root / "app/src/main/java/com/shankuai/ime/ShanKuaiInputMethodService.kt"
+    if svc.is_file():
+        for idx, line in enumerate(read_text(svc).splitlines(), start=1):
+            if "decorView" in line and "setBackgroundColor(" in line and "TRANSPARENT" not in line:
+                errors.append(
+                    f"[ime-window] ShanKuaiInputMethodService.kt:{idx}: painting IME decorView opaque covers the host app! "
+                    "Keep decorView transparent (Color.TRANSPARENT) and color rootLayout instead."
+                )
+
+    ctrl = root / "app/src/main/java/com/shankuai/ime/KeyboardController.kt"
+    if ctrl.is_file():
+        text = read_text(ctrl)
+        if re.search(r"weatherView\s*=\s*WeatherBackdropView[\s\S]{0,400}MATCH_PARENT,\s*ViewGroup\.LayoutParams\.MATCH_PARENT", text):
+            errors.append(
+                "[ime-window] KeyboardController.kt: weatherView must not use MATCH_PARENT height inside WRAP_CONTENT bodyHost. "
+                "Mirror bodyContainer height via OnLayoutChangeListener instead."
+            )
+
+
 def check_version_sync(root: Path, errors: list[str]) -> None:
     gradle_path = root / "app/build.gradle.kts"
     version_path = root / "version.json"
@@ -238,6 +258,7 @@ def main() -> int:
     check_keycap_pressed_states(root, errors)
     check_privacy_and_insets(root, errors)
     check_core_purity(root, errors)
+    check_ime_window_safety(root, errors)
     check_version_sync(root, errors)
     check_readme_test_counts(root, errors)
 

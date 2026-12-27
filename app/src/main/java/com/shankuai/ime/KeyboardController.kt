@@ -380,7 +380,7 @@ class KeyboardController(
         }
 
         bodyContainer = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
+            layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -395,10 +395,21 @@ class KeyboardController(
         weatherView = WeatherBackdropView(context).apply {
             applyTheme(theme)
             setActive(prefs.weatherEnabled)
+            // Height starts at 0 and mirrors bodyContainer's measured height strictly
+            // so the weather layer can NEVER expand the IME window.
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                0
             )
+        }
+        bodyContainer.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+            val h = (bottom - top).coerceAtLeast(0)
+            if (::weatherView.isInitialized && weatherView.layoutParams.height != h) {
+                weatherView.layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    h
+                )
+            }
         }
         bodyHost.addView(weatherView)
         bodyHost.addView(bodyContainer)
