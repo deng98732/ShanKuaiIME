@@ -61,6 +61,7 @@ class KeyboardController(
         fun onEnter()
         fun onHideKeyboard()
         fun onSwitchNextIme()
+        fun onBackgroundColorChanged(color: Int) {}
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -114,6 +115,7 @@ class KeyboardController(
     )
     private var lastAppearanceKey: AppearanceKey? = null
     private var idleGreetingRunnable: Runnable? = null
+    private var jellyAnimator: android.animation.ValueAnimator? = null
 
     private var isToolbarExpanded = false
     private var bubblePhraseIdx = 0
@@ -376,6 +378,7 @@ class KeyboardController(
         rootLayout.addView(bodyContainer)
 
         lastAppearanceKey = currentAppearanceKey()
+        listener.onBackgroundColorChanged(theme.bgTray)
         applyRender(InputStateMachine.RenderScope.ALL)
         return rootLayout
     }
@@ -410,6 +413,7 @@ class KeyboardController(
         if (!::rootLayout.isInitialized) return
         theme = KeyboardTheme.resolve(context, prefs.themeMode)
         rootLayout.setBackgroundColor(theme.bgTray)
+        listener.onBackgroundColorChanged(theme.bgTray)
         topBarWrapper.setBackgroundColor(theme.barBg)
         topBarDividerTop.setBackgroundColor(theme.barDivider)
         topBarDividerBottom.setBackgroundColor(theme.barDivider)
@@ -458,32 +462,114 @@ class KeyboardController(
         }
     }
 
-    /** Pure vertical-only entrance bounce using [BouncePolicy] (never shrinks scaleX or alpha). */
+    /**
+     * Locked-backdrop top-only jelly entrance driven by [BouncePolicy.sampleLayered].
+     * The outer [rootLayout] and bottom row stay 100% stationary (ty=0, scale=1, alpha=1)
+     * so the IME window never flashes white lines on any edge.
+     */
     private fun playJellyEntrance() {
         if (!::rootLayout.isInitialized) return
-        rootLayout.animate().cancel()
+        stopJellyEntrance()
+        // Hard lock outer backdrop
+        rootLayout.translationY = 0f
+        rootLayout.scaleX = 1f
+        rootLayout.scaleY = 1f
+        rootLayout.alpha = 1f
+        listener.onBackgroundColorChanged(theme.bgTray)
+
         val amp = prefs.bounceAmplitudePercent
         val dur = prefs.bounceDurationMs.toLong()
-        if (amp <= 0) {
+        if (amp <= 0) return
+
+        rootLayout.post {
+            if (!::rootLayout.isInitialized || !rootLayout.isAttachedToWindow) return@post
+            stopJellyEntrance()
+            val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = dur
+                addUpdateListener { va ->
+                    val frame = BouncePolicy.sampleLayered(va.animatedValue as Float, amp)
+                    applyLayeredJellyFrame(frame)
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        resetJellyTransforms()
+                    }
+                    override fun onAnimationCancel(animation: android.animation.Animator) {
+                        resetJellyTransforms()
+                    }
+                })
+            }
+            jellyAnimator = anim
+            anim.start()
+        }
+    }
+
+    private fun stopJellyEntrance() {
+        jellyAnimator?.cancel()
+        jellyAnimator = null
+        resetJellyTransforms()
+    }
+
+    private fun currentKeyRows(): List<View> {
+        if (!::bodyContainer.isInitialized || bodyContainer.childCount == 0) return emptyList()
+        val wrap = bodyContainer.getChildAt(0) as? ViewGroup ?: return emptyList()
+        return (0 until wrap.childCount).map { wrap.getChildAt(it) }
+    }
+
+    private fun applyLayeredJellyFrame(frame: BouncePolicy.LayeredFrame) {
+        if (::rootLayout.isInitialized) {
             rootLayout.translationY = 0f
             rootLayout.scaleX = 1f
             rootLayout.scaleY = 1f
             rootLayout.alpha = 1f
-            return
         }
-        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = dur
-            addUpdateListener { va ->
-                val f = BouncePolicy.sample(va.animatedValue as Float, amp)
-                rootLayout.pivotX = rootLayout.width * 0.5f
-                rootLayout.pivotY = rootLayout.height.toFloat()
-                rootLayout.translationY = f.translationYDp * density
-                rootLayout.scaleX = f.scaleX
-                rootLayout.scaleY = f.scaleY
-                rootLayout.alpha = f.alpha
+        if (::topBarWrapper.isInitialized) {
+            topBarWrapper.pivotX = topBarWrapper.width * 0.5f
+            topBarWrapper.pivotY = topBarWrapper.height.toFloat()
+            topBarWrapper.translationY = frame.topBar.translationYDp * density
+            topBarWrapper.scaleX = frame.topBar.scaleX
+            topBarWrapper.scaleY = frame.topBar.scaleY
+        }
+        if (::mascotView.isInitialized && !physicsRunning) {
+            mascotView.translationY = frame.mascot.translationYDp * density
+            mascotView.scaleX = frame.mascot.scaleX
+            mascotView.scaleY = frame.mascot.scaleY
+        }
+        val rows = currentKeyRows()
+        val lastIdx = rows.lastIndex
+        rows.forEachIndexed { idx, row ->
+            if (idx == lastIdx) {
+                // Bottom row MUST always stay nailed to the screen edge
+                row.translationY = 0f
+                row.scaleX = 1f
+                row.scaleY = 1f
+            } else {
+                val layer = frame.rows.getOrElse(idx) { BouncePolicy.REST_LAYER }
+                row.pivotX = row.width * 0.5f
+                row.pivotY = row.height.toFloat()
+                row.translationY = layer.translationYDp * density
+                row.scaleX = layer.scaleX
+                row.scaleY = layer.scaleY
             }
         }
-        anim.start()
+    }
+
+    private fun resetJellyTransforms() {
+        if (::topBarWrapper.isInitialized) {
+            topBarWrapper.translationY = 0f
+            topBarWrapper.scaleX = 1f
+            topBarWrapper.scaleY = 1f
+        }
+        if (::mascotView.isInitialized && !physicsRunning) {
+            mascotView.translationY = 0f
+            mascotView.scaleX = 1f
+            mascotView.scaleY = 1f
+        }
+        currentKeyRows().forEach { row ->
+            row.translationY = 0f
+            row.scaleX = 1f
+            row.scaleY = 1f
+        }
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
@@ -620,6 +706,7 @@ class KeyboardController(
 
     private fun cancelAllTransient() {
         timers.cancelAll()
+        stopJellyEntrance()
         physicsRunning = false
         handler.removeCallbacks(physicsStepRunnable)
         handler.removeCallbacks(showBubbleRunnable)

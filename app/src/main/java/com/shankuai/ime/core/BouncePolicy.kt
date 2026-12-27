@@ -1,17 +1,26 @@
 package com.shankuai.ime.core
 
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
+
 /**
- * Pure Kotlin vertical-only entrance bounce curve for the root keyboard container.
+ * Pure Kotlin layered entrance jelly curve for ShanKuaiIME.
  *
- * Hard invariant: [Frame.scaleX] and [Frame.alpha] are ALWAYS 1.0f so the IME window
- * never shrinks horizontally or flashes white bars on the left/right edges.
+ * Hard white-line invariants (enforced by [BouncePolicyTest]):
+ * 1. [LayeredFrame.root] is ALWAYS stationary (`translationYDp = 0`, `scaleX = 1`, `scaleY = 1`, `alpha = 1`)
+ *    so the IME window never lifts off the bottom/side edges or flashes white seams.
+ * 2. The bottom key row (`rows.last()`) is ALWAYS locked (`translationYDp = 0`, `scaleY = 1`).
+ * 3. Only the top bar, mascot, and upper rows (1 -> 3) receive damped jelly motion.
  */
 object BouncePolicy {
 
     const val DEFAULT_AMPLITUDE_PERCENT = 60
-    const val DEFAULT_DURATION_MS = 420
+    const val DEFAULT_DURATION_MS = 440
     const val MIN_DURATION_MS = 200
     const val MAX_DURATION_MS = 700
+
+    val ROW_WAVE_WEIGHTS: FloatArray = floatArrayOf(0.55f, 0.26f, 0.08f, 0f)
 
     data class Frame(
         val translationYDp: Float,
@@ -20,54 +29,79 @@ object BouncePolicy {
         val alpha: Float
     )
 
+    data class Layer(
+        val translationYDp: Float,
+        val scaleX: Float,
+        val scaleY: Float
+    )
+
+    data class LayeredFrame(
+        val root: Frame,
+        val topBar: Layer,
+        val mascot: Layer,
+        val rows: List<Layer>
+    )
+
+    val REST_ROOT = Frame(translationYDp = 0f, scaleX = 1f, scaleY = 1f, alpha = 1f)
+    val REST_LAYER = Layer(translationYDp = 0f, scaleX = 1f, scaleY = 1f)
+
     fun clampAmplitude(percent: Int): Int = percent.coerceIn(0, 100)
 
     fun clampDurationMs(ms: Int): Int = ms.coerceIn(MIN_DURATION_MS, MAX_DURATION_MS)
 
     /**
-     * Sample vertical-only bounce state at normalized progress [progress] in [0f, 1f].
+     * Root container transform — ALWAYS stationary to prevent any white seam on real phones.
      */
-    fun sample(progress: Float, amplitudePercent: Int): Frame {
-        val amp = clampAmplitude(amplitudePercent) / 100f
-        if (amp <= 0f) {
-            return Frame(translationYDp = 0f, scaleX = 1f, scaleY = 1f, alpha = 1f)
-        }
-        val t = progress.coerceIn(0f, 1f)
-        val startY = 14f + amp * 42f
-        val peakUp = -(4f + amp * 14f)
-        val reboundDown = 2f + amp * 6f
-        val stretchY = 1f + amp * 0.14f
-        val squashY = 1f - amp * 0.10f
+    @Suppress("UNUSED_PARAMETER")
+    fun sample(progress: Float, amplitudePercent: Int): Frame = REST_ROOT
 
-        val ty: Float
-        val sy: Float
-        when {
-            t < 0.36f -> {
-                val u = t / 0.36f
-                ty = startY * (1f - u) + peakUp * u
-                sy = stretchY * (1f - u) + squashY * u
-            }
-            t < 0.64f -> {
-                val u = (t - 0.36f) / 0.28f
-                ty = peakUp * (1f - u) + reboundDown * u
-                sy = squashY * (1f - u) + (1f + amp * 0.05f) * u
-            }
-            t < 0.84f -> {
-                val u = (t - 0.64f) / 0.20f
-                ty = reboundDown * (1f - u) - (amp * 3f) * u
-                sy = (1f + amp * 0.05f) * (1f - u) + (1f - amp * 0.02f) * u
-            }
-            else -> {
-                val u = (t - 0.84f) / 0.16f
-                ty = -(amp * 3f) * (1f - u)
-                sy = (1f - amp * 0.02f) * (1f - u) + 1f * u
+    /**
+     * Samples the top-only jelly bounce across top bar, mascot, and 4 keyboard rows.
+     */
+    fun sampleLayered(progress: Float, amplitudePercent: Int): LayeredFrame {
+        val amp = clampAmplitude(amplitudePercent) / 100f
+        val t = progress.coerceIn(0f, 1f)
+        if (amp <= 0f || t >= 1f) {
+            return LayeredFrame(
+                root = REST_ROOT,
+                topBar = REST_LAYER,
+                mascot = REST_LAYER,
+                rows = List(ROW_WAVE_WEIGHTS.size) { REST_LAYER }
+            )
+        }
+
+        val topBarTy = -dampedJelly(t, amp * 8f, freq = 3.2f, decay = 3.1f)
+        val topBarSy = 1f + dampedJelly(t, amp * 0.12f, freq = 3.4f, decay = 3.0f)
+
+        val tMascot = ((t - 0.06f) / 0.94f).coerceIn(0f, 1f)
+        val mascotTy = -dampedJelly(tMascot, amp * 11f, freq = 3.6f, decay = 2.8f)
+        val mascotSy = 1f + dampedJelly(tMascot, amp * 0.22f, freq = 3.8f, decay = 2.6f)
+        val mascotSx = 1f - dampedJelly(tMascot, amp * 0.14f, freq = 3.8f, decay = 2.6f)
+
+        val rows = ROW_WAVE_WEIGHTS.mapIndexed { idx, weight ->
+            if (weight <= 0f) {
+                REST_LAYER
+            } else {
+                val delay = (idx + 1) * 0.04f
+                val delayed = ((t - delay) / (1f - delay)).coerceIn(0f, 1f)
+                Layer(
+                    translationYDp = -dampedJelly(delayed, amp * 8.5f * weight, freq = 3.1f, decay = 3.3f),
+                    scaleX = 1f,
+                    scaleY = 1f + dampedJelly(delayed, amp * 0.08f * weight, freq = 3.2f, decay = 3.2f)
+                )
             }
         }
-        return Frame(
-            translationYDp = ty,
-            scaleX = 1f,
-            scaleY = sy,
-            alpha = 1f
+
+        return LayeredFrame(
+            root = REST_ROOT,
+            topBar = Layer(translationYDp = topBarTy, scaleX = 1f, scaleY = topBarSy),
+            mascot = Layer(translationYDp = mascotTy, scaleX = mascotSx, scaleY = mascotSy),
+            rows = rows
         )
+    }
+
+    private fun dampedJelly(t: Float, amp: Float, freq: Float, decay: Float): Float {
+        if (t <= 0f || t >= 1f || amp <= 0f) return 0f
+        return (amp * exp(-decay * t) * sin(t * PI * freq) * (1f - t)).toFloat()
     }
 }

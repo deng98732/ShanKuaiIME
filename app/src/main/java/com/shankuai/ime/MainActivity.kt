@@ -503,13 +503,13 @@ class MainActivity : Activity() {
             android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = dur
                 addUpdateListener { va ->
-                    val f = BouncePolicy.sample(va.animatedValue as Float, amp)
+                    val f = BouncePolicy.sampleLayered(va.animatedValue as Float, amp).topBar
                     previewBar.pivotX = previewBar.width * 0.5f
                     previewBar.pivotY = previewBar.height.toFloat()
-                    previewBar.translationY = f.translationYDp * d * 0.55f
+                    previewBar.translationY = f.translationYDp * d
                     previewBar.scaleX = f.scaleX
                     previewBar.scaleY = f.scaleY
-                    previewBar.alpha = f.alpha
+                    previewBar.alpha = 1f
                 }
                 start()
             }

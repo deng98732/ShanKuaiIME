@@ -206,6 +206,13 @@ class ShanKuaiInputMethodService : InputMethodService(), KeyboardController.List
         requestHideSelf(0)
     }
 
+    override fun onBackgroundColorChanged(color: Int) {
+        try {
+            window?.window?.decorView?.setBackgroundColor(color)
+        } catch (_: Throwable) {
+        }
+    }
+
     override fun onSwitchNextIme() {
         try {
             val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
