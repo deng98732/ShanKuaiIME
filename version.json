@@ -1,8 +1,8 @@
 {
-  "versionCode": 26,
-  "versionName": "2.5.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.5.0/ShanKuaiIME-v2.5.0-release.apk",
-  "changelog": "山快 v2.5.0 创新六连发：① 拆词炸弹（离线拆词拼装、长按左移换序）；② RPG 对话框 / 进度条 / 情绪小剧场（4 款边框 + 4 款进度条 + /box /bar /emo 指令 + 触发词第 2 位彩蛋）；③ 3 槽位隐形便利贴草稿纸（原生拼音捕获防误触发送、字数/阅读秒数统计、一键套框或整段发射）；④ 活体像素天气窗（飘雪 / 狂打流星 / 连删乌云 / 深夜暖灯，隐藏自动休眠省电）；⑤ 离线文字魔法棒（复用 20 万词库实时标拼音 + 隐私打码 + 清单 / 间隔 / 竖排 / RPG 框）；⑥ 今日热敏像素小票（零密码记录、出纸动画、6 种专属印章与一键分享）；全部 24 套件 / 125 条单测与不变量校验通过",
-  "sha256": "c5f75c5af5441ee2ff822e4c5d74a59b0e429d05c9a8e2e4ed5540951f66d11d",
+  "versionCode": 27,
+  "versionName": "2.5.1",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.5.1/ShanKuaiIME-v2.5.1-release.apk",
+  "changelog": "紧急热修复：修复 v2.5.0 弹出键盘覆盖全屏的严重问题（IME decorView 恢复透明、weatherView 高度严锁键盘本体、onEvaluateFullscreenMode 关闭）；修复草稿模式下剪贴板/短语/RPG/拆词/魔法棒漏字进聊天框与退格左滑误删宿主文字；切输入框自动暂停草稿捕获；延迟同步 weatherView 高度避免布局回调重入；修复拆词炸弹与草稿截断劈裂 emoji；新增 [ime-window] / [layout] / [draft-boundary] 自动防线",
+  "sha256": "41cfbf27b4e2a68b83723d312d96f570e1dad2ab6795880776ee84a9c99bc1e8",
   "forceUpdate": false
 }
