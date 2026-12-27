@@ -76,6 +76,19 @@ object DraftPad {
             slots[activeSlot] = cur.substring(0, cur.length - Character.charCount(lastCp))
         }
 
+        fun deleteWordBackward() {
+            val cur = slots[activeSlot]
+            if (cur.isEmpty()) return
+            val count = BackspaceSwipePolicy.computeDeleteCodePoints(cur)
+            var end = cur.length
+            var removed = 0
+            while (end > 0 && removed < count) {
+                end -= Character.charCount(cur.codePointBefore(end))
+                removed++
+            }
+            slots[activeSlot] = cur.substring(0, end)
+        }
+
         fun newline() {
             append("\n")
         }

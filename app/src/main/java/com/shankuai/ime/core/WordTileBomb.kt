@@ -47,13 +47,19 @@ object WordTileBomb {
         val out = ArrayList<String>()
         for (chunk in coarse) {
             if (out.size >= MAX_TOKENS) break
-            if (chunk.all { isAsciiWordChar(it) } || chunk.length <= MAX_CJK_CHUNK) {
+            val cpCount = chunk.codePointCount(0, chunk.length)
+            if (chunk.all { isAsciiWordChar(it) } || cpCount <= MAX_CJK_CHUNK) {
                 out.add(chunk)
             } else {
-                // Split long unspaced CJK phrases into readable tiles (4 chars per chunk)
+                // Split long unspaced CJK/emoji phrases on Unicode code-point boundaries (4 per tile)
                 var i = 0
                 while (i < chunk.length && out.size < MAX_TOKENS) {
-                    val end = (i + 4).coerceAtMost(chunk.length)
+                    var end = i
+                    var taken = 0
+                    while (end < chunk.length && taken < 4) {
+                        end += Character.charCount(chunk.codePointAt(end))
+                        taken++
+                    }
                     out.add(chunk.substring(i, end))
                     i = end
                 }

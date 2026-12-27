@@ -128,6 +128,7 @@ class KeyboardController(
         val mascotLevel: Int
     )
     private var lastAppearanceKey: AppearanceKey? = null
+    private var lastInputFieldSignature: String? = null
     private var idleGreetingRunnable: Runnable? = null
     private var jellyAnimator: android.animation.ValueAnimator? = null
 
@@ -402,13 +403,18 @@ class KeyboardController(
                 0
             )
         }
-        bodyContainer.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+        bodyContainer.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
             val h = (bottom - top).coerceAtLeast(0)
             if (::weatherView.isInitialized && weatherView.layoutParams.height != h) {
-                weatherView.layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    h
-                )
+                // Defer layoutParams mutation out of the active layout pass
+                weatherView.post {
+                    if (::weatherView.isInitialized && weatherView.layoutParams.height != h) {
+                        weatherView.layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            h
+                        )
+                    }
+                }
             }
         }
         bodyHost.addView(weatherView)
@@ -480,9 +486,13 @@ class KeyboardController(
         // Always start collapsed for a clean minimal toolbar
         isToolbarExpanded = false
         val startOut = state.onStartInput(spec, prefs.isEnglishDefault)
-        if (spec.isPassword && draftSession.isCapturing) {
+        val fieldSig = "${editorInfo?.packageName.orEmpty()}:${editorInfo?.fieldId ?: 0}"
+        if (draftSession.isCapturing && (spec.isPassword || (lastInputFieldSignature != null && lastInputFieldSignature != fieldSig))) {
+            // Pause capturing on password fields or when switching to a different input field
+            // so typing is never silently swallowed into a hidden draft (saved text stays intact).
             draftSession.setCapturing(false)
         }
+        lastInputFieldSignature = fieldSig
         apply(startOut)
         captureCurrentClip()
         if (::rootLayout.isInitialized) {
@@ -881,16 +891,7 @@ class KeyboardController(
         try {
             for (effect in output.effects) {
                 when (effect) {
-                    is InputStateMachine.Effect.CommitText -> {
-                        if (draftSession.isCapturing && !state.isPasswordField) {
-                            draftSession.append(effect.text)
-                            prefs.draftPadRaw = draftSession.serialize()
-                            val st = draftSession.stats()
-                            showMascotBubble("草稿 ${st.charCount}字 · ${st.readSeconds}秒", autoHideMs = 1500L)
-                        } else {
-                            listener.onCommitText(effect.text)
-                        }
-                    }
+                    is InputStateMachine.Effect.CommitText -> commitOrDraft(effect.text)
                     is InputStateMachine.Effect.SetComposing -> listener.onSetComposing(effect.text)
                     InputStateMachine.Effect.CancelComposing -> listener.onCancelComposing()
                     InputStateMachine.Effect.FinishComposing -> listener.onFinishComposing()
@@ -902,7 +903,14 @@ class KeyboardController(
                             listener.onBackspace()
                         }
                     }
-                    InputStateMachine.Effect.DeleteWordBackward -> listener.onDeleteWordBackward()
+                    InputStateMachine.Effect.DeleteWordBackward -> {
+                        if (draftSession.isCapturing && !state.isPasswordField) {
+                            draftSession.deleteWordBackward()
+                            prefs.draftPadRaw = draftSession.serialize()
+                        } else {
+                            listener.onDeleteWordBackward()
+                        }
+                    }
                     is InputStateMachine.Effect.PerformEditAction -> listener.onEditorEditAction(effect.action)
                     InputStateMachine.Effect.Enter -> {
                         if (draftSession.isCapturing && !state.isPasswordField) {
@@ -1163,8 +1171,19 @@ class KeyboardController(
         apply(state.onToggleClipboardPanel())
     }
 
+    private fun commitOrDraft(text: String) {
+        if (draftSession.isCapturing && !state.isPasswordField) {
+            draftSession.append(text)
+            prefs.draftPadRaw = draftSession.serialize()
+            val st = draftSession.stats()
+            showMascotBubble("草稿 ${st.charCount}字 · ${st.readSeconds}秒", autoHideMs = 1500L)
+        } else {
+            listener.onCommitText(text)
+        }
+    }
+
     override fun onClipboardItemClick(text: String) {
-        listener.onCommitText(text)
+        commitOrDraft(text)
         awardMascotXp(1)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
@@ -1196,7 +1215,7 @@ class KeyboardController(
     }
 
     override fun onPhraseItemClick(text: String) {
-        listener.onCommitText(text)
+        commitOrDraft(text)
         awardMascotXp(1)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
@@ -1226,7 +1245,7 @@ class KeyboardController(
     }
 
     override fun onCommitRpgText(text: String) {
-        listener.onCommitText(text)
+        commitOrDraft(text)
         awardMascotXp(2)
         if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
@@ -1265,7 +1284,7 @@ class KeyboardController(
     }
 
     override fun onBombCommit(text: String) {
-        listener.onCommitText(text)
+        commitOrDraft(text)
         awardMascotXp(2)
         if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
@@ -1335,7 +1354,7 @@ class KeyboardController(
     override fun lookupCharPinyin(ch: String): String? = engine.lookupPinyinForChar(ch)
 
     override fun onMagicCommit(text: String) {
-        listener.onCommitText(text)
+        commitOrDraft(text)
         awardMascotXp(2)
         if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))

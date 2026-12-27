@@ -32,6 +32,10 @@ class DraftPadTest {
         s.backspace()
         s.backspace()
         assertEquals("", s.textOf())
+
+        s.append("明天 吃火锅")
+        s.deleteWordBackward()
+        assertEquals("明天 ", s.textOf())
     }
 
     @Test

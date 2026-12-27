@@ -18,6 +18,13 @@ class WordTileBombTest {
         val longCjk = WordTileBomb.tokenize("明天下午三点钟我们一起去吃火锅")
         assertTrue("Long CJK sentence should explode into multiple tiles", longCjk.size >= 3)
         assertEquals("明天下午三点钟我们一起去吃火锅", longCjk.joinToString(""))
+
+        val withEmoji = WordTileBomb.tokenize("今天好🎉明天一起去玩😊开心啊")
+        assertEquals("今天好🎉明天一起去玩😊开心啊", withEmoji.joinToString(""))
+        assertTrue(
+            "Emoji surrogate pair must never be split across tiles",
+            withEmoji.none { tok -> tok.any { Character.isHighSurrogate(it) && tok.indexOf(it) == tok.lastIndex } }
+        )
     }
 
     @Test
