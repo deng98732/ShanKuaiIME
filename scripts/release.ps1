@@ -60,6 +60,11 @@ if (-not $SkipBump) {
     Write-Host "Building current version v$VersionName (code $newCode)"
 }
 
+if (Get-Command python -ErrorAction SilentlyContinue) {
+    python scripts\check_invariants.py
+    if ($LASTEXITCODE -ne 0) { throw "Repository invariant checks failed." }
+}
+
 $gradle = Get-ChildItem -Path "$env:USERPROFILE\.gradle\wrapper\dists" -Recurse -Filter "gradle.bat" |
     Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 if (-not $gradle) { throw "Gradle binary not found in wrapper cache." }
