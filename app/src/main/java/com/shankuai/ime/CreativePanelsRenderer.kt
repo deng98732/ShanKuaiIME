@@ -17,6 +17,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.TextMagicWand
+import com.shankuai.ime.core.TypingReceipt
 import com.shankuai.ime.core.WordTileBomb
 
 /**
@@ -56,6 +57,162 @@ class CreativePanelsRenderer(private val context: Context) {
         fun onCommitText(text: String)
         fun onClose()
         fun feedback()
+    }
+
+    interface ReceiptCallbacks {
+        fun getSnapshot(): TypingReceipt.Snapshot
+        fun getStamp(): String
+        fun onSendReceipt(text: String)
+        fun onClose()
+        fun feedback()
+    }
+
+    fun buildReceiptPanel(
+        heightPx: Int,
+        cfg: KeyboardViewRenderer.RenderConfig,
+        cb: ReceiptCallbacks
+    ): View {
+        val snap = cb.getSnapshot()
+        val stamp = cb.getStamp()
+        val shareText = TypingReceipt.formatShareText(snap, stamp)
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply {
+                bottomMargin = dp(4)
+            }
+        }
+        head.addView(TextView(context).apply {
+            text = "🧾 今日热敏像素小票"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(cfg.theme.accent)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(chip("返回", active = false, cfg = cfg) {
+            cb.feedback()
+            cb.onClose()
+        })
+        root.addView(head)
+
+        // Printer slot bar
+        root.addView(View(context).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(6).toFloat()
+                setColor(cfg.theme.keyLip)
+            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
+                marginStart = dp(18)
+                marginEnd = dp(18)
+            }
+        })
+
+        val receiptScroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val receiptCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, dp(10).toFloat(), dp(10).toFloat(), dp(10).toFloat(), dp(10).toFloat())
+                setColor(cfg.theme.bubbleBg)
+                setStroke(dp(1), cfg.theme.bubbleBorder)
+            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(24)
+                marginEnd = dp(24)
+            }
+        }
+
+        fun kv(label: String, value: String) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(3)
+                }
+            }
+            row.addView(TextView(context).apply {
+                text = label
+                typeface = Typeface.MONOSPACE
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(cfg.theme.mutedText)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(TextView(context).apply {
+                text = value
+                typeface = Typeface.MONOSPACE
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(cfg.theme.bubbleText)
+            })
+            receiptCard.addView(row)
+        }
+
+        receiptCard.addView(TextView(context).apply {
+            text = "* 山快热敏小票 * · ${snap.dayKey}"
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextColor(cfg.theme.bubbleText)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(6))
+        })
+        kv("今日敲字", "${snap.charsTyped} 字")
+        kv("最高手速", "${snap.maxBurstPerMin} 字/分")
+        kv("退格反悔", "${snap.backspaceCount} 次")
+        kv("最爱词语", snap.topWord.ifEmpty { "暂无" })
+        kv("收获墨滴", "+${snap.inkEarned} 💧")
+        receiptCard.addView(TextView(context).apply {
+            text = "[ $stamp ]"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextColor(cfg.theme.bubbleBorder)
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(6).toFloat()
+                setStroke(dp(1.5f), cfg.theme.bubbleBorder)
+            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(6)
+            }
+        })
+
+        // Play subtle roll-out print animation
+        receiptCard.translationY = -dp(26).toFloat()
+        receiptCard.alpha = 0.2f
+        receiptCard.animate()
+            .translationY(0f)
+            .alpha(1f)
+            .setDuration(380L)
+            .start()
+
+        receiptScroll.addView(receiptCard)
+        root.addView(receiptScroll)
+
+        root.addView(TextView(context).apply {
+            text = "↑ 发送小票到聊天框"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextColor(cfg.theme.accentText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = statefulKeycap(cfg.theme.accent, cfg.theme.accentPressed, cfg.theme.accentLip, 9f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply {
+                topMargin = dp(6)
+            }
+            setOnClickListener {
+                cb.feedback()
+                cb.onSendReceipt(shareText)
+            }
+        })
+        return root
     }
 
     fun buildMagicWandPanel(

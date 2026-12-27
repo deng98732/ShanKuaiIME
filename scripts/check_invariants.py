@@ -29,6 +29,8 @@ IME_CHROME_FILES = [
     "app/src/main/java/com/shankuai/ime/ShanKuaiInputMethodService.kt",
     "app/src/main/java/com/shankuai/ime/KeyboardController.kt",
     "app/src/main/java/com/shankuai/ime/KeyboardViewRenderer.kt",
+    "app/src/main/java/com/shankuai/ime/CreativePanelsRenderer.kt",
+    "app/src/main/java/com/shankuai/ime/WeatherBackdropView.kt",
 ]
 
 TYPING_RUNTIME_FILES = IME_CHROME_FILES + [
@@ -39,6 +41,8 @@ TYPING_RUNTIME_FILES = IME_CHROME_FILES + [
 COLOR_GUARDED_FILES = [
     "app/src/main/java/com/shankuai/ime/KeyboardController.kt",
     "app/src/main/java/com/shankuai/ime/KeyboardViewRenderer.kt",
+    "app/src/main/java/com/shankuai/ime/CreativePanelsRenderer.kt",
+    "app/src/main/java/com/shankuai/ime/WeatherBackdropView.kt",
 ]
 
 

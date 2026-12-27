@@ -26,6 +26,7 @@ import com.shankuai.ime.core.QuickPhrases
 import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.RpgTextArt
 import com.shankuai.ime.core.SpaceCursorPolicy
+import com.shankuai.ime.core.TypingReceipt
 import com.shankuai.ime.core.WordTileBomb
 
 /**
@@ -102,6 +103,10 @@ class KeyboardViewRenderer(
         fun getMagicSourceText(): String = ""
         fun lookupCharPinyin(ch: String): String? = null
         fun onMagicCommit(text: String) {}
+        fun onToggleReceiptPanel() {}
+        fun getReceiptSnapshot(): TypingReceipt.Snapshot = TypingReceipt.Snapshot("", 0, 0, 0, 0, "")
+        fun getReceiptStamp(): String = "蓄力待发星"
+        fun onSendReceipt(text: String) {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -299,6 +304,16 @@ class KeyboardViewRenderer(
 
             toolsRow.addView(
                 makeToolChip(
+                    "小票",
+                    active = state.panelMode == InputStateMachine.PanelMode.RECEIPT,
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleReceiptPanel()
+                }.also { animatedViews.add(it) }
+            )
+
+            toolsRow.addView(
+                makeToolChip(
                     "编辑",
                     active = state.panelMode == InputStateMachine.PanelMode.EDIT,
                     cfg = cfg
@@ -418,6 +433,17 @@ class KeyboardViewRenderer(
                     override fun getSourceText() = callbacks.getMagicSourceText()
                     override fun lookupCharPinyin(ch: String) = callbacks.lookupCharPinyin(ch)
                     override fun onCommitText(text: String) = callbacks.onMagicCommit(text)
+                    override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+                    override fun feedback() = callbacks.feedback()
+                }
+            )
+            InputStateMachine.PanelMode.RECEIPT -> creativePanels.buildReceiptPanel(
+                dp(keyHeightDp(cfg.heightMode) * 4 + 28),
+                cfg,
+                object : CreativePanelsRenderer.ReceiptCallbacks {
+                    override fun getSnapshot() = callbacks.getReceiptSnapshot()
+                    override fun getStamp() = callbacks.getReceiptStamp()
+                    override fun onSendReceipt(text: String) = callbacks.onSendReceipt(text)
                     override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
                     override fun feedback() = callbacks.feedback()
                 }

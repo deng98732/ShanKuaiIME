@@ -88,6 +88,16 @@ class KeyboardController(
     private val bombSession = com.shankuai.ime.core.WordTileBomb.Session()
     private val draftSession = com.shankuai.ime.core.DraftPad.Session(prefs.draftPadRaw)
     private val weatherController = com.shankuai.ime.core.TypingWeather.Controller()
+    private val receiptTracker = com.shankuai.ime.core.TypingReceipt.Tracker(prefs.typingReceiptRaw, todayDayKey())
+
+    private fun todayDayKey(): String {
+        val c = java.util.Calendar.getInstance()
+        return "%04d-%02d-%02d".format(
+            c.get(java.util.Calendar.YEAR),
+            c.get(java.util.Calendar.MONTH) + 1,
+            c.get(java.util.Calendar.DAY_OF_MONTH)
+        )
+    }
     private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         captureCurrentClip()
@@ -989,6 +999,8 @@ class KeyboardController(
         activeBackspaceView = view
         val startedWithComposing = state.hasComposing
         weatherController.recordBackspace(android.os.SystemClock.uptimeMillis())
+        receiptTracker.recordBackspace(todayDayKey(), state.isPasswordField)
+        prefs.typingReceiptRaw = receiptTracker.serialize()
         updateWeatherMode()
         feedback()
         if (::mascotView.isInitialized) mascotView.triggerPacmanChomp()
@@ -1098,6 +1110,8 @@ class KeyboardController(
 
     override fun onCommitCandidate(cand: Candidate) {
         awardMascotXp(cand.text.length.coerceAtLeast(1))
+        receiptTracker.recordCommit(cand.text, android.os.SystemClock.uptimeMillis(), todayDayKey(), state.isPasswordField)
+        prefs.typingReceiptRaw = receiptTracker.serialize()
         apply(state.onCommitCandidate(cand))
     }
 
@@ -1313,6 +1327,24 @@ class KeyboardController(
         listener.onCommitText(text)
         awardMascotXp(2)
         if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
+    }
+
+    override fun onToggleReceiptPanel() {
+        apply(state.onToggleReceiptPanel())
+    }
+
+    override fun getReceiptSnapshot(): com.shankuai.ime.core.TypingReceipt.Snapshot =
+        receiptTracker.snapshot(todayDayKey())
+
+    override fun getReceiptStamp(): String {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return com.shankuai.ime.core.TypingReceipt.assignStamp(getReceiptSnapshot(), hour)
+    }
+
+    override fun onSendReceipt(text: String) {
+        listener.onCommitText(text)
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = true)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 
