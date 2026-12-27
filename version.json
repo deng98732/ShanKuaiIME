@@ -1,8 +1,8 @@
 {
-  "versionCode": 25,
-  "versionName": "2.4.2",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.4.2/ShanKuaiIME-v2.4.2-release.apk",
-  "changelog": "上部 Q 弹零白线重做：外层底座与系统 IME 窗口底色死锁 bgTray，第 4 排底排与左右边缘全程 0 位移零白线；改为顶栏与吉祥物（延迟跟跳）果冻回弹 + 第 1→3 排逐行衰减微颤；等布局完成后再触发避免首帧闪白，设置页预览同步更新；同步纳入 ThemePalette 纯 Kotlin 色板校验、全键帽下沉校验与 GitHub Actions CI",
-  "sha256": "874ea595044dca8263e1109ed5120cc1f907c24e0b75bf34ee44c35f210b80db",
+  "versionCode": 26,
+  "versionName": "2.5.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.5.0/ShanKuaiIME-v2.5.0-release.apk",
+  "changelog": "山快 v2.5.0 创新六连发：① 拆词炸弹（离线拆词拼装、长按左移换序）；② RPG 对话框 / 进度条 / 情绪小剧场（4 款边框 + 4 款进度条 + /box /bar /emo 指令 + 触发词第 2 位彩蛋）；③ 3 槽位隐形便利贴草稿纸（原生拼音捕获防误触发送、字数/阅读秒数统计、一键套框或整段发射）；④ 活体像素天气窗（飘雪 / 狂打流星 / 连删乌云 / 深夜暖灯，隐藏自动休眠省电）；⑤ 离线文字魔法棒（复用 20 万词库实时标拼音 + 隐私打码 + 清单 / 间隔 / 竖排 / RPG 框）；⑥ 今日热敏像素小票（零密码记录、出纸动画、6 种专属印章与一键分享）；全部 24 套件 / 125 条单测与不变量校验通过",
+  "sha256": "c5f75c5af5441ee2ff822e4c5d74a59b0e429d05c9a8e2e4ed5540951f66d11d",
   "forceUpdate": false
 }
