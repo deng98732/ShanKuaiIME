@@ -25,6 +25,7 @@ import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.QuickPhrases
 import com.shankuai.ime.core.RpgTextArt
 import com.shankuai.ime.core.SpaceCursorPolicy
+import com.shankuai.ime.core.WordTileBomb
 
 /**
  * Pure Android View renderer for the keyboard.
@@ -81,12 +82,19 @@ class KeyboardViewRenderer(
         fun onSetRpgBarPercent(percent: Int) {}
         fun onCommitRpgText(text: String) {}
         fun getRpgSourceText(): String = RpgTextArt.DEFAULT_BOX_SAMPLE
+        fun onToggleBombPanel() {}
+        fun getBombSession(): WordTileBomb.Session = WordTileBomb.Session()
+        fun onBombToggleTile(index: Int) {}
+        fun onBombSwapTileLeft(index: Int) {}
+        fun onBombClearPicked() {}
+        fun onBombCommit(text: String) {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
     }
 
     private val density = context.resources.displayMetrics.density
+    private val creativePanels = CreativePanelsRenderer(context)
 
     private fun dp(v: Float): Int = (v * density).toInt()
     private fun dp(v: Int): Int = (v * density).toInt()
@@ -247,6 +255,16 @@ class KeyboardViewRenderer(
 
             toolsRow.addView(
                 makeToolChip(
+                    "拆词",
+                    active = state.panelMode == InputStateMachine.PanelMode.BOMB,
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleBombPanel()
+                }.also { animatedViews.add(it) }
+            )
+
+            toolsRow.addView(
+                makeToolChip(
                     "编辑",
                     active = state.panelMode == InputStateMachine.PanelMode.EDIT,
                     cfg = cfg
@@ -322,6 +340,19 @@ class KeyboardViewRenderer(
             InputStateMachine.PanelMode.PHRASES -> buildPhrasesPanel(cfg)
             InputStateMachine.PanelMode.EDIT -> buildEditPanel(cfg)
             InputStateMachine.PanelMode.RPG -> buildRpgPanel(state, cfg)
+            InputStateMachine.PanelMode.BOMB -> creativePanels.buildWordBombPanel(
+                dp(keyHeightDp(cfg.heightMode) * 4 + 28),
+                cfg,
+                object : CreativePanelsRenderer.BombCallbacks {
+                    override fun getSession() = callbacks.getBombSession()
+                    override fun onToggleTile(index: Int) = callbacks.onBombToggleTile(index)
+                    override fun onSwapTileLeft(index: Int) = callbacks.onBombSwapTileLeft(index)
+                    override fun onClearPicked() = callbacks.onBombClearPicked()
+                    override fun onCommitText(text: String) = callbacks.onBombCommit(text)
+                    override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+                    override fun feedback() = callbacks.feedback()
+                }
+            )
         }
         container.addView(view)
     }

@@ -85,6 +85,7 @@ class KeyboardController(
     private val popup = KeyPopupHelper(context)
     private val renderer = KeyboardViewRenderer(context, this)
     private val clipboardHistory = ClipboardHistory(maxItems = 25)
+    private val bombSession = com.shankuai.ime.core.WordTileBomb.Session()
     private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         captureCurrentClip()
@@ -1152,6 +1153,40 @@ class KeyboardController(
     override fun getRpgSourceText(): String {
         val clip = clipboardHistory.items().firstOrNull()?.replace('\n', ' ')?.trim()
         return if (!clip.isNullOrEmpty() && clip.length <= 24) clip else com.shankuai.ime.core.RpgTextArt.DEFAULT_BOX_SAMPLE
+    }
+
+    override fun onToggleBombPanel() {
+        val src = clipboardHistory.items().firstOrNull().orEmpty()
+        if (state.panelMode != InputStateMachine.PanelMode.BOMB) {
+            bombSession.load(src)
+        }
+        apply(state.onToggleBombPanel())
+    }
+
+    override fun getBombSession(): com.shankuai.ime.core.WordTileBomb.Session = bombSession
+
+    override fun onBombToggleTile(index: Int) {
+        bombSession.togglePick(index)
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onBombSwapTileLeft(index: Int) {
+        if (index > 0) {
+            bombSession.moveTile(index, index - 1)
+            applyRender(InputStateMachine.RenderScope.BODY)
+        }
+    }
+
+    override fun onBombClearPicked() {
+        bombSession.clearPicked()
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onBombCommit(text: String) {
+        listener.onCommitText(text)
+        awardMascotXp(2)
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 
     override fun onOpenSettings() {
