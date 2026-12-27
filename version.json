@@ -1,8 +1,8 @@
 {
-  "versionCode": 24,
-  "versionName": "2.4.1",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.4.1/ShanKuaiIME-v2.4.1-release.apk",
-  "changelog": "地基修复包：放宽单音节词库上限找回 1,940 个常用单字（毅/译/积/俞/禹/址/赋等）；优化词典冷启动哈希表容量与原子替换；个人词频改为对数加权防止劫持首选，支持长按候选词删除错误词频；剪贴板拦截 EXTRA_IS_SENSITIVE 敏感标记；根布局接入 WindowInsets 自动避开底部手势条/挖孔；4 套主题全部达标 ≥4.5:1 对比度并修复深色刺眼白气泡；补齐全部按键顶面下沉按压反馈与滑出取消；《山快登顶》同步纳入碎裂平台与 8-bit 音效基础模块",
-  "sha256": "6fa6a7a0f7e8af7f5ee936b7a82b4de9ab660330ef21e61692f6c44c4ff5625d",
+  "versionCode": 25,
+  "versionName": "2.4.2",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.4.2/ShanKuaiIME-v2.4.2-release.apk",
+  "changelog": "上部 Q 弹零白线重做：外层底座与系统 IME 窗口底色死锁 bgTray，第 4 排底排与左右边缘全程 0 位移零白线；改为顶栏与吉祥物（延迟跟跳）果冻回弹 + 第 1→3 排逐行衰减微颤；等布局完成后再触发避免首帧闪白，设置页预览同步更新；同步纳入 ThemePalette 纯 Kotlin 色板校验、全键帽下沉校验与 GitHub Actions CI",
+  "sha256": "874ea595044dca8263e1109ed5120cc1f907c24e0b75bf34ee44c35f210b80db",
   "forceUpdate": false
 }
