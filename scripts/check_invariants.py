@@ -141,6 +141,31 @@ def check_privacy_and_insets(root: Path, errors: list[str]) -> None:
         )
 
 
+def check_core_purity(root: Path, errors: list[str]) -> None:
+    core_dir = root / "app/src/main/java/com/shankuai/ime/core"
+    if core_dir.is_dir():
+        for path in sorted(core_dir.glob("*.kt")):
+            text = read_text(path)
+            if re.search(r"^\s*import\s+(?:android|androidx)\.", text, re.MULTILINE):
+                rel = path.relative_to(root).as_posix()
+                errors.append(
+                    f"[core-purity] {rel}: Android import inside pure core package. "
+                    "Keep Android framework types outside com.shankuai.ime.core so JVM tests stay runnable."
+                )
+
+    ime_dir = root / "app/src/main/java/com/shankuai/ime"
+    if ime_dir.is_dir():
+        for path in sorted(ime_dir.glob("*.kt")):
+            if path.name == "MainActivity.kt":
+                continue
+            if re.search(r"\bcom\.shankuai\.ime\.updater\b", read_text(path)):
+                rel = path.relative_to(root).as_posix()
+                errors.append(
+                    f"[updater-boundary] {rel}: imports com.shankuai.ime.updater outside MainActivity. "
+                    "Only MainActivity may use updater APIs."
+                )
+
+
 def check_version_sync(root: Path, errors: list[str]) -> None:
     gradle_path = root / "app/build.gradle.kts"
     version_path = root / "version.json"
@@ -208,6 +233,7 @@ def main() -> int:
     check_no_hardcoded_chrome_colors(root, errors)
     check_keycap_pressed_states(root, errors)
     check_privacy_and_insets(root, errors)
+    check_core_purity(root, errors)
     check_version_sync(root, errors)
     check_readme_test_counts(root, errors)
 
