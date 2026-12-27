@@ -34,6 +34,10 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getBoolean(KEY_HINTS, true)
         set(value) = sp.edit().putBoolean(KEY_HINTS, value).apply()
 
+    var weatherEnabled: Boolean
+        get() = sp.getBoolean(KEY_WEATHER, true)
+        set(value) = sp.edit().putBoolean(KEY_WEATHER, value).apply()
+
     var isEnglishDefault: Boolean
         get() = sp.getBoolean(KEY_EN_DEFAULT, false)
         set(value) = sp.edit().putBoolean(KEY_EN_DEFAULT, value).apply()
@@ -209,6 +213,7 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_VIBRATE = "vibrate"
         const val KEY_SOUND = "sound"
         const val KEY_HINTS = "show_hints"
+        const val KEY_WEATHER = "weather_enabled"
         const val KEY_EN_DEFAULT = "en_default"
         const val KEY_DRAFT_PAD = "draft_pad_slots"
         const val KEY_QUICK_PHRASES = "quick_phrases"

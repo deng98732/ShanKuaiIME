@@ -96,6 +96,8 @@ class KeyboardViewRenderer(
         fun onDraftPasteClip() {}
         fun onDraftClearSlot() {}
         fun onDraftLaunch(wrapInBox: Boolean) {}
+        fun onToggleWeather() {}
+        fun isWeatherEnabled(): Boolean = true
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -288,6 +290,16 @@ class KeyboardViewRenderer(
                     cfg = cfg
                 ) {
                     callbacks.onEditPanelClick()
+                }.also { animatedViews.add(it) }
+            )
+
+            toolsRow.addView(
+                makeToolChip(
+                    "天气",
+                    active = callbacks.isWeatherEnabled(),
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleWeather()
                 }.also { animatedViews.add(it) }
             )
 

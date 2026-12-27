@@ -87,6 +87,7 @@ class KeyboardController(
     private val clipboardHistory = ClipboardHistory(maxItems = 25)
     private val bombSession = com.shankuai.ime.core.WordTileBomb.Session()
     private val draftSession = com.shankuai.ime.core.DraftPad.Session(prefs.draftPadRaw)
+    private val weatherController = com.shankuai.ime.core.TypingWeather.Controller()
     private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         captureCurrentClip()
@@ -105,6 +106,7 @@ class KeyboardController(
     private lateinit var mascotBubbleDot: View
     private lateinit var mascotBubbleText: TextView
     private lateinit var mascotView: MascotView
+    private lateinit var weatherView: WeatherBackdropView
     private lateinit var bodyContainer: FrameLayout
 
     private data class AppearanceKey(
@@ -374,10 +376,27 @@ class KeyboardController(
             )
         }
 
+        val bodyHost = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        weatherView = WeatherBackdropView(context).apply {
+            applyTheme(theme)
+            setActive(prefs.weatherEnabled)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        bodyHost.addView(weatherView)
+        bodyHost.addView(bodyContainer)
+
         rootLayout.addView(topBarDividerTop)
         rootLayout.addView(topBarWrapper)
         rootLayout.addView(topBarDividerBottom)
-        rootLayout.addView(bodyContainer)
+        rootLayout.addView(bodyHost)
 
         lastAppearanceKey = currentAppearanceKey()
         listener.onBackgroundColorChanged(theme.bgTray)
@@ -420,6 +439,10 @@ class KeyboardController(
         topBarDividerTop.setBackgroundColor(theme.barDivider)
         topBarDividerBottom.setBackgroundColor(theme.barDivider)
         applyBubbleTheme()
+        if (::weatherView.isInitialized) {
+            weatherView.applyTheme(theme)
+            weatherView.setActive(prefs.weatherEnabled)
+        }
         if (::mascotView.isInitialized) {
             mascotView.setBackdropColor(theme.barBg)
             mascotView.evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
@@ -452,6 +475,8 @@ class KeyboardController(
                 }
             }
             playJellyEntrance()
+            updateWeatherMode()
+            if (::weatherView.isInitialized) weatherView.setActive(prefs.weatherEnabled)
             val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
             val greeting = MascotPet.greetingForHour(hour)
             idleGreetingRunnable?.let { handler.removeCallbacks(it) }
@@ -657,6 +682,8 @@ class KeyboardController(
 
     private fun awardMascotXp(points: Int) {
         if (state.isPasswordField || points <= 0) return
+        weatherController.recordType(android.os.SystemClock.uptimeMillis(), points)
+        updateWeatherMode()
         val oldXp = prefs.mascotXp
         val newXp = oldXp + points
         prefs.mascotXp = newXp
@@ -719,6 +746,7 @@ class KeyboardController(
         idleGreetingRunnable?.let { handler.removeCallbacks(it) }
         idleGreetingRunnable = null
         hideMascotBubble(animated = false)
+        if (::weatherView.isInitialized) weatherView.setActive(false)
         longPressFiredKey = null
         activeBackspaceView = null
         popup.dismiss()
@@ -960,6 +988,8 @@ class KeyboardController(
     override fun onBackspaceDown(view: View) {
         activeBackspaceView = view
         val startedWithComposing = state.hasComposing
+        weatherController.recordBackspace(android.os.SystemClock.uptimeMillis())
+        updateWeatherMode()
         feedback()
         if (::mascotView.isInitialized) mascotView.triggerPacmanChomp()
         apply(state.onBackspaceStep())
@@ -1249,6 +1279,24 @@ class KeyboardController(
         prefs.draftPadRaw = draftSession.serialize()
         applyRender(InputStateMachine.RenderScope.BODY)
     }
+
+    private fun updateWeatherMode() {
+        if (!::weatherView.isInitialized || !prefs.weatherEnabled) return
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        weatherView.setMode(weatherController.resolveMode(android.os.SystemClock.uptimeMillis(), hour))
+    }
+
+    override fun onToggleWeather() {
+        prefs.weatherEnabled = !prefs.weatherEnabled
+        if (::weatherView.isInitialized) {
+            weatherView.setActive(prefs.weatherEnabled)
+            if (prefs.weatherEnabled) updateWeatherMode()
+        }
+        showMascotBubble(if (prefs.weatherEnabled) "天气窗开启~" else "天气窗已关闭", autoHideMs = 1200L)
+        applyRender(InputStateMachine.RenderScope.TOP_BAR)
+    }
+
+    override fun isWeatherEnabled(): Boolean = prefs.weatherEnabled
 
     override fun onDraftLaunch(wrapInBox: Boolean) {
         val payload = draftSession.consumeForLaunch(wrapInBox)
