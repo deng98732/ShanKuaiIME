@@ -43,7 +43,7 @@ import com.shankuai.ime.core.Scheduler
 class KeyboardController(
     private val context: Context,
     private val prefs: Prefs,
-    engine: PinyinEngine,
+    private val engine: PinyinEngine,
     private val listener: Listener
 ) : KeyboardViewRenderer.Callbacks {
 
@@ -1297,6 +1297,24 @@ class KeyboardController(
     }
 
     override fun isWeatherEnabled(): Boolean = prefs.weatherEnabled
+
+    override fun onToggleMagicPanel() {
+        apply(state.onToggleMagicPanel())
+    }
+
+    override fun getMagicSourceText(): String {
+        val clip = clipboardHistory.items().firstOrNull()?.replace('\n', ' ')?.trim()
+        return if (!clip.isNullOrEmpty()) clip else com.shankuai.ime.core.TextMagicWand.DEFAULT_SAMPLE
+    }
+
+    override fun lookupCharPinyin(ch: String): String? = engine.lookupPinyinForChar(ch)
+
+    override fun onMagicCommit(text: String) {
+        listener.onCommitText(text)
+        awardMascotXp(2)
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
+    }
 
     override fun onDraftLaunch(wrapInBox: Boolean) {
         val payload = draftSession.consumeForLaunch(wrapInBox)

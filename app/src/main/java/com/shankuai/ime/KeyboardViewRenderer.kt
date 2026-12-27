@@ -98,6 +98,10 @@ class KeyboardViewRenderer(
         fun onDraftLaunch(wrapInBox: Boolean) {}
         fun onToggleWeather() {}
         fun isWeatherEnabled(): Boolean = true
+        fun onToggleMagicPanel() {}
+        fun getMagicSourceText(): String = ""
+        fun lookupCharPinyin(ch: String): String? = null
+        fun onMagicCommit(text: String) {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -285,6 +289,16 @@ class KeyboardViewRenderer(
 
             toolsRow.addView(
                 makeToolChip(
+                    "魔棒",
+                    active = state.panelMode == InputStateMachine.PanelMode.MAGIC,
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleMagicPanel()
+                }.also { animatedViews.add(it) }
+            )
+
+            toolsRow.addView(
+                makeToolChip(
                     "编辑",
                     active = state.panelMode == InputStateMachine.PanelMode.EDIT,
                     cfg = cfg
@@ -393,6 +407,17 @@ class KeyboardViewRenderer(
                     override fun onPasteClip() = callbacks.onDraftPasteClip()
                     override fun onClearSlot() = callbacks.onDraftClearSlot()
                     override fun onLaunch(wrapInBox: Boolean) = callbacks.onDraftLaunch(wrapInBox)
+                    override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+                    override fun feedback() = callbacks.feedback()
+                }
+            )
+            InputStateMachine.PanelMode.MAGIC -> creativePanels.buildMagicWandPanel(
+                dp(keyHeightDp(cfg.heightMode) * 4 + 28),
+                cfg,
+                object : CreativePanelsRenderer.MagicCallbacks {
+                    override fun getSourceText() = callbacks.getMagicSourceText()
+                    override fun lookupCharPinyin(ch: String) = callbacks.lookupCharPinyin(ch)
+                    override fun onCommitText(text: String) = callbacks.onMagicCommit(text)
                     override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
                     override fun feedback() = callbacks.feedback()
                 }

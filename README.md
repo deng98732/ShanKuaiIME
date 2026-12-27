@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/deng98732/ShanKuaiIME?label=release)](https://github.com/deng98732/ShanKuaiIME/releases/latest)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-green)](#)
-[![Tests](https://img.shields.io/badge/unit%20tests-119%20passed-brightgreen)](#测试与构建)
+[![Tests](https://img.shields.io/badge/unit%20tests-122%20passed-brightgreen)](#测试与构建)
 
 ## 核心功能
 
@@ -74,7 +74,7 @@ ShanKuaiIME/
 │       │   │   ├── MainActivity.kt     # 设置页、试打体验、短语编辑、检查更新
 │       │   │   └── ShanKuaiInputMethodService.kt
 │       │   └── res/
-│       └── test/java/com/shankuai/ime/core/   # 22 个独立单元测试类（119 用例）
+│       └── test/java/com/shankuai/ime/core/   # 23 个独立单元测试类（122 用例）
 ├── docs/
 │   ├── ARCHITECTURE.md                 # 分层架构、关键不变量与扩展指南
 │   └── images/                         # README 界面预览与吉祥物动效图

@@ -41,6 +41,8 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
     @Volatile
     private var prefixCharMap: HashMap<String, ArrayList<Entry>> = HashMap()
     @Volatile
+    private var charToPinyinMap: HashMap<String, String> = HashMap()
+    @Volatile
     private var validSyllables: HashSet<String> = HashSet()
     @Volatile
     private var syllablePrefixes: HashSet<String> = HashSet()
@@ -131,6 +133,8 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
             val localExact = HashMap<String, ArrayList<Entry>>(220_000)
             val localJianpin = HashMap<String, ArrayList<Entry>>(48_000)
             val localPrefixChar = HashMap<String, ArrayList<Entry>>(512)
+            val localCharPy = HashMap<String, String>(8192)
+            val localCharFreq = HashMap<String, Int>(8192)
             val seenPrefixChar = HashSet<String>(8192)
             var count = 0
 
@@ -179,6 +183,11 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
                 }
 
                 if (sylCount == 1 && key.isNotEmpty()) {
+                    val prevBestFreq = localCharFreq[word] ?: -1
+                    if (freq > prevBestFreq) {
+                        localCharFreq[word] = freq
+                        localCharPy[word] = key
+                    }
                     val p1 = key.substring(0, 1)
                     val p2 = if (key.length >= 2) key.substring(0, 2) else ""
                     if (seenPrefixChar.add("$p1:$word")) {
@@ -202,6 +211,7 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
             exactMap = localExact
             jianpinMap = localJianpin
             prefixCharMap = localPrefixChar
+            charToPinyinMap = localCharPy
             entryCount = count
             isReady = true
             true
@@ -467,4 +477,7 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
         val lastChar = lastWord.takeLast(1)
         return bigrams[lastChar] ?: emptyList()
     }
+
+    /** Looks up the highest-frequency pinyin reading for a single Chinese character. */
+    fun lookupPinyinForChar(ch: String): String? = charToPinyinMap[ch]
 }

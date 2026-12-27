@@ -1,6 +1,7 @@
 package com.shankuai.ime
 
 import android.content.Context
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
@@ -15,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.shankuai.ime.core.DraftPad
+import com.shankuai.ime.core.TextMagicWand
 import com.shankuai.ime.core.WordTileBomb
 
 /**
@@ -46,6 +48,85 @@ class CreativePanelsRenderer(private val context: Context) {
         fun onLaunch(wrapInBox: Boolean)
         fun onClose()
         fun feedback()
+    }
+
+    interface MagicCallbacks {
+        fun getSourceText(): String
+        fun lookupCharPinyin(ch: String): String?
+        fun onCommitText(text: String)
+        fun onClose()
+        fun feedback()
+    }
+
+    fun buildMagicWandPanel(
+        heightPx: Int,
+        cfg: KeyboardViewRenderer.RenderConfig,
+        cb: MagicCallbacks
+    ): View {
+        val src = cb.getSourceText()
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply {
+                bottomMargin = dp(6)
+            }
+        }
+        head.addView(TextView(context).apply {
+            text = "✨ 魔法棒（来源：${src.take(14)}${if (src.length > 14) "…" else ""}）"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(cfg.theme.accent)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(chip("返回", active = false, cfg = cfg) {
+            cb.feedback()
+            cb.onClose()
+        })
+        root.addView(head)
+
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        TextMagicWand.transformAll(src) { cb.lookupCharPinyin(it) }.forEach { res ->
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(8), dp(11), dp(10))
+                background = statefulKeycap(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 9f)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(6) }
+                setOnClickListener {
+                    cb.feedback()
+                    cb.onCommitText(res.output)
+                }
+            }
+            card.addView(TextView(context).apply {
+                text = res.transform.label
+                typeface = cfg.boldTypeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor(cfg.theme.mutedText)
+                setPadding(0, 0, 0, dp(3))
+            })
+            card.addView(TextView(context).apply {
+                text = res.output
+                typeface = if (res.transform == TextMagicWand.Transform.BOX) Typeface.MONOSPACE else cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(cfg.theme.keyText)
+            })
+            list.addView(card)
+        }
+        scroll.addView(list)
+        root.addView(scroll)
+        return root
     }
 
     fun buildDraftPadPanel(
