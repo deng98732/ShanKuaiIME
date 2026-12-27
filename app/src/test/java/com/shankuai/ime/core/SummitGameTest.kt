@@ -93,4 +93,26 @@ class SummitGameTest {
             assertEquals(88f, g.playerX, 0.01f)
         }
     }
+
+    @Test
+    fun hitstop_freezesMotionBrieflyAfterCrystalShatter() {
+        val g = SummitGame()
+        g.onKeyTyped('h')
+        val ev = g.onKeyTyped('i')
+        assertEquals(SummitGame.Event.CRYSTAL_SHATTER, ev)
+        assertTrue(g.hitstopTimer > 0f)
+        val xBefore = g.playerX
+        assertEquals(SummitGame.Event.NONE, g.step(0.016f))
+        assertEquals(xBefore, g.playerX, 0f)
+    }
+
+    @Test
+    fun breakablePlatform_existsInChapter1TemplateAndResetsCleanly() {
+        val g = SummitGame(SummitGame.Chapter.NIGHT_CABIN)
+        val breakable = g.platforms.firstOrNull { it.breakable }
+        assertTrue("expected at least one breakable ledge template", breakable != null)
+        breakable!!.broken = true
+        g.reset()
+        assertFalse(breakable.broken)
+    }
 }

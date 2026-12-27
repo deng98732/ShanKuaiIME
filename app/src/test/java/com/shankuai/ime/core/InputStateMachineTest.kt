@@ -314,4 +314,32 @@ class InputStateMachineTest {
             }
         }
     }
+
+    @Test
+    fun toggleExpandCandidates_loadsFullSingleSyllableSet() {
+        "yi".forEach { sm.onLetterTyped(it.toString()) }
+        val out = sm.onToggleExpandCandidates()
+        assertTrue(sm.isCandidatesExpanded)
+        assertEquals(InputStateMachine.RenderScope.ALL, out.render)
+        assertTrue("Expanded 'yi' should expose > 48 candidates", sm.currentCandidates.size > 48)
+        assertTrue("Expanded 'yi' should include 译", sm.currentCandidates.any { it.text == "译" })
+    }
+
+    @Test
+    fun onForgetCandidate_removesWordBoostAndRefreshesTopBar() {
+        "shi".forEach { sm.onLetterTyped(it.toString()) }
+        val origTop = sm.currentCandidates.first().text
+        val alt = sm.currentCandidates.first { it.text != origTop && it.consumedLen == 3 }.text
+        repeat(30) { store.boostWord(alt) }
+
+        // Re-type so candidates reflect boost
+        sm.onClearComposing()
+        "shi".forEach { sm.onLetterTyped(it.toString()) }
+        assertEquals(alt, sm.currentCandidates.first().text)
+
+        val out = sm.onForgetCandidate(alt)
+        assertEquals(InputStateMachine.RenderScope.TOP_BAR, out.render)
+        assertEquals(0, store.getUserBoost(alt))
+        assertEquals(origTop, sm.currentCandidates.first().text)
+    }
 }

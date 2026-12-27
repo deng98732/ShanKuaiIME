@@ -8,12 +8,14 @@ package com.shankuai.ime.core
 interface WordFreqStore {
     fun boostWord(word: String)
     fun getUserBoost(word: String): Int
+    fun removeWord(word: String) {}
     fun clearUserFreq()
     fun userWordCount(): Int
 
     object NoOp : WordFreqStore {
         override fun boostWord(word: String) = Unit
         override fun getUserBoost(word: String): Int = 0
+        override fun removeWord(word: String) = Unit
         override fun clearUserFreq() = Unit
         override fun userWordCount(): Int = 0
     }

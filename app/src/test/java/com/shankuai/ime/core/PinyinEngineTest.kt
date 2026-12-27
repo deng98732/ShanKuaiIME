@@ -14,6 +14,9 @@ class InMemoryWordFreqStore : WordFreqStore {
         map[word] = ((map[word] ?: 0) + 1).coerceAtMost(500)
     }
     override fun getUserBoost(word: String): Int = map[word] ?: 0
+    override fun removeWord(word: String) {
+        map.remove(word)
+    }
     override fun clearUserFreq() = map.clear()
     override fun userWordCount(): Int = map.size
 }
@@ -119,5 +122,47 @@ class PinyinEngineTest {
         val qr = engine.query("zhongguo")
         val list = engine.getCandidates("zhongguo", limit = 48)
         assertEquals(list.map { it.text }, qr.candidates.map { it.text })
+    }
+
+    @Test
+    fun query_recoversPreviouslyTruncatedSingleSyllableCharacters() {
+        val yiAll = engine.query("yi", limit = 200).candidates.map { it.text }.toSet()
+        assertTrue("yi should contain 毅", "毅" in yiAll)
+        assertTrue("yi should contain 译", "译" in yiAll)
+        assertTrue("yi should contain 疫", "疫" in yiAll)
+        assertTrue("yi should contain 乙", "乙" in yiAll)
+
+        val jiAll = engine.query("ji", limit = 200).candidates.map { it.text }.toSet()
+        assertTrue("ji should contain 积", "积" in jiAll)
+        assertTrue("ji should contain 绩", "绩" in jiAll)
+
+        val yuAll = engine.query("yu", limit = 200).candidates.map { it.text }.toSet()
+        assertTrue("yu should contain 俞", "俞" in yuAll)
+        assertTrue("yu should contain 禹", "禹" in yuAll)
+
+        val zhiAll = engine.query("zhi", limit = 200).candidates.map { it.text }.toSet()
+        assertTrue("zhi should contain 址", "址" in zhiAll)
+
+        val fuAll = engine.query("fu", limit = 200).candidates.map { it.text }.toSet()
+        assertTrue("fu should contain 赋", "赋" in fuAll)
+    }
+
+    @Test
+    fun query_maxUserBoostNeverHijacksExactMatchOverPrefix() {
+        // Even with max boost (500), prefix char "你" must never beat exact word "你好"
+        repeat(500) { store.boostWord("你") }
+        val qr = engine.query("nihao")
+        assertEquals("你好", qr.candidates.first().text)
+    }
+
+    @Test
+    fun removeWord_restoresDefaultRanking() {
+        val before = engine.query("shi").candidates
+        val target = before.firstOrNull { it.text != before.first().text && it.consumedLen == 3 } ?: return
+        repeat(30) { store.boostWord(target.text) }
+        assertEquals(target.text, engine.query("shi").candidates.first().text)
+
+        store.removeWord(target.text)
+        assertEquals(before.first().text, engine.query("shi").candidates.first().text)
     }
 }

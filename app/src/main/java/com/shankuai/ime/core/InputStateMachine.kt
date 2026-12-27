@@ -421,7 +421,40 @@ class InputStateMachine(
     fun onToggleExpandCandidates(): Output {
         if (rawPinyin.isEmpty()) return Output()
         isCandidatesExpanded = !isCandidatesExpanded
+        val raw = rawPinyin.toString()
+        if (!CommandEngine.isCommandPrefix(raw)) {
+            val limit = if (isCandidatesExpanded) 160 else 48
+            val qr = engine.query(raw, limit = limit)
+            preedit = qr.preedit
+            val bonus = CommandEngine.bonusCandidatesForPinyin(raw)
+            currentCandidates = if (bonus.isEmpty()) {
+                qr.candidates
+            } else {
+                (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(limit)
+            }
+        }
         return Output(render = RenderScope.ALL)
+    }
+
+    /** Removes a candidate word from personal frequency history and refreshes current results. */
+    fun onForgetCandidate(word: String): Output {
+        if (word.isEmpty()) return Output()
+        freqStore.removeWord(word)
+        if (rawPinyin.isNotEmpty()) {
+            val raw = rawPinyin.toString()
+            if (!CommandEngine.isCommandPrefix(raw)) {
+                val limit = if (isCandidatesExpanded) 160 else 48
+                val qr = engine.query(raw, limit = limit)
+                preedit = qr.preedit
+                val bonus = CommandEngine.bonusCandidatesForPinyin(raw)
+                currentCandidates = if (bonus.isEmpty()) {
+                    qr.candidates
+                } else {
+                    (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(limit)
+                }
+            }
+        }
+        return Output(render = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
     }
 
     fun onShiftTap(nowMs: Long): Output {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -55,6 +56,7 @@ class KeyboardViewRenderer(
         fun onToggleEmojiPanel()
         fun onSetEmojiTab(tab: InputStateMachine.EmojiTab)
         fun onCommitCandidate(cand: Candidate)
+        fun onForgetCandidate(word: String) {}
         fun onCommitNextWord(word: String)
         fun onCommitEmoji(text: String)
         fun onToggleExpandCandidates()
@@ -152,9 +154,16 @@ class KeyboardViewRenderer(
 
             if (hasComposing) {
                 state.currentCandidates.forEachIndexed { idx, cand ->
-                    listRow.addView(makeCandidateView(cand.text, idx == 0, cfg) {
-                        callbacks.onCommitCandidate(cand)
-                    })
+                    listRow.addView(
+                        makeCandidateView(
+                            cand.text,
+                            idx == 0,
+                            cfg,
+                            onLongClick = { callbacks.onForgetCandidate(cand.text) }
+                        ) {
+                            callbacks.onCommitCandidate(cand)
+                        }
+                    )
                 }
             } else {
                 state.nextWordSuggestions.forEach { w ->
@@ -324,8 +333,9 @@ class KeyboardViewRenderer(
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(6), dp(10), dp(6), dp(10))
-                background = keycapDrawable(
+                background = statefulKeycapDrawable(
                     if (idx == 0) cfg.theme.accent else cfg.theme.keyBg,
+                    if (idx == 0) cfg.theme.accentPressed else cfg.theme.keyBgPressed,
                     if (idx == 0) cfg.theme.accentLip else cfg.theme.keyLip,
                     9f
                 )
@@ -338,6 +348,11 @@ class KeyboardViewRenderer(
                 setOnClickListener {
                     callbacks.feedback()
                     callbacks.onCommitCandidate(cand)
+                }
+                setOnLongClickListener {
+                    callbacks.feedback()
+                    callbacks.onForgetCandidate(cand.text)
+                    true
                 }
             }
             grid.addView(tv)
@@ -811,6 +826,7 @@ class KeyboardViewRenderer(
         text: String,
         isFirst: Boolean,
         cfg: RenderConfig,
+        onLongClick: (() -> Unit)? = null,
         onClick: () -> Unit
     ): TextView {
         return TextView(context).apply {
@@ -829,6 +845,13 @@ class KeyboardViewRenderer(
             setOnClickListener {
                 callbacks.feedback()
                 onClick()
+            }
+            if (onLongClick != null) {
+                setOnLongClickListener {
+                    callbacks.feedback()
+                    onLongClick()
+                    true
+                }
             }
         }
     }
@@ -948,20 +971,51 @@ class KeyboardViewRenderer(
             }
         })
 
+        var slidOff = false
+        val sinkPx = dp(2).toFloat()
+        fun setPressedVisual(v: View, pressed: Boolean) {
+            v.background = keycapDrawable(
+                if (pressed) cfg.theme.keyBgPressed else cfg.theme.keyBg,
+                cfg.theme.keyLip,
+                8f,
+                pressed = pressed
+            )
+            val ty = if (pressed) sinkPx else 0f
+            val group = v as ViewGroup
+            for (i in 0 until group.childCount) {
+                group.getChildAt(i).translationY = ty
+            }
+        }
+
         container.setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    v.background = keycapDrawable(cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
+                    slidOff = false
+                    setPressedVisual(v, true)
                     callbacks.onLetterDown(v, lower, display, hint)
                     true
                 }
+                MotionEvent.ACTION_MOVE -> {
+                    val slop = dp(10).toFloat()
+                    val outside = ev.x < -slop || ev.x > v.width + slop || ev.y < -slop || ev.y > v.height + slop
+                    if (outside && !slidOff) {
+                        slidOff = true
+                        setPressedVisual(v, false)
+                        callbacks.onLetterCancel(v, lower)
+                    }
+                    true
+                }
                 MotionEvent.ACTION_UP -> {
-                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
-                    callbacks.onLetterUp(v, lower)
+                    setPressedVisual(v, false)
+                    if (!slidOff) {
+                        callbacks.onLetterUp(v, lower)
+                    }
+                    slidOff = false
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                    slidOff = false
+                    setPressedVisual(v, false)
                     callbacks.onLetterCancel(v, lower)
                     true
                 }
@@ -979,7 +1033,7 @@ class KeyboardViewRenderer(
             setTextColor(cfg.theme.keyText)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+            background = statefulKeycapDrawable(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                 setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
             }
@@ -1037,7 +1091,8 @@ class KeyboardViewRenderer(
                     lastX = ev.x
                     longPressFired = false
                     cursorPolicy.reset()
-                    v.background = keycapDrawable(cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
+                    v.background = keycapDrawable(cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f, pressed = true)
+                    v.translationY = dp(1.5f).toFloat()
                     v.postDelayed(longPressRunnable, 450L)
                     true
                 }
@@ -1059,7 +1114,8 @@ class KeyboardViewRenderer(
                 }
                 MotionEvent.ACTION_UP -> {
                     v.removeCallbacks(longPressRunnable)
-                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f, pressed = false)
+                    v.translationY = 0f
                     tv.text = label
                     if (!cursorPolicy.isDragging && !longPressFired) {
                         callbacks.feedback()
@@ -1070,7 +1126,8 @@ class KeyboardViewRenderer(
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(longPressRunnable)
-                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+                    v.background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f, pressed = false)
+                    v.translationY = 0f
                     tv.text = label
                     cursorPolicy.reset()
                     true
@@ -1089,7 +1146,7 @@ class KeyboardViewRenderer(
             setTextColor(cfg.theme.accentText)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = keycapDrawable(cfg.theme.accent, cfg.theme.accentLip, 8f)
+            background = statefulKeycapDrawable(cfg.theme.accent, cfg.theme.accentPressed, cfg.theme.accentLip, 8f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                 setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
             }
@@ -1114,8 +1171,9 @@ class KeyboardViewRenderer(
             setTextColor(if (active) cfg.theme.accentText else cfg.theme.keyText)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = keycapDrawable(
+            background = statefulKeycapDrawable(
                 if (active) cfg.theme.accent else cfg.theme.keyFuncBg,
+                if (active) cfg.theme.accentPressed else cfg.theme.keyFuncPressed,
                 if (active) cfg.theme.accentLip else cfg.theme.keyFuncLip,
                 8f
             )
@@ -1159,21 +1217,23 @@ class KeyboardViewRenderer(
                 MotionEvent.ACTION_DOWN -> {
                     downX = ev.x
                     swipeTriggered = false
-                    v.background = keycapDrawable(cfg.theme.keyFuncPressed, cfg.theme.keyFuncLip, 8f)
+                    v.background = keycapDrawable(cfg.theme.keyFuncPressed, cfg.theme.keyFuncLip, 8f, pressed = true)
+                    v.translationY = dp(1.5f).toFloat()
                     callbacks.onBackspaceDown(v)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (!swipeTriggered && BackspaceSwipePolicy.isLeftSwipeTriggered(ev.x - downX, density)) {
                         swipeTriggered = true
-                        v.background = keycapDrawable(cfg.theme.accentSoftBg, cfg.theme.accentLip, 8f)
+                        v.background = keycapDrawable(cfg.theme.accentSoftBg, cfg.theme.accentLip, 8f, pressed = true)
                         callbacks.onBackspaceSwipeLeft(v)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     swipeTriggered = false
-                    v.background = keycapDrawable(cfg.theme.keyFuncBg, cfg.theme.keyFuncLip, 8f)
+                    v.background = keycapDrawable(cfg.theme.keyFuncBg, cfg.theme.keyFuncLip, 8f, pressed = false)
+                    v.translationY = 0f
                     callbacks.onBackspaceUp(v)
                     true
                 }
@@ -1191,7 +1251,7 @@ class KeyboardViewRenderer(
         }
     }
 
-    private fun keycapDrawable(faceColor: Int, lipColor: Int, radiusDp: Float): LayerDrawable {
+    private fun keycapDrawable(faceColor: Int, lipColor: Int, radiusDp: Float, pressed: Boolean = false): LayerDrawable {
         val lip = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(radiusDp).toFloat()
@@ -1203,7 +1263,23 @@ class KeyboardViewRenderer(
             setColor(faceColor)
         }
         return LayerDrawable(arrayOf(lip, face)).apply {
-            setLayerInset(1, 0, 0, 0, dp(2))
+            if (pressed) {
+                setLayerInset(1, 0, dp(2), 0, 0)
+            } else {
+                setLayerInset(1, 0, 0, 0, dp(2))
+            }
+        }
+    }
+
+    private fun statefulKeycapDrawable(
+        normalFace: Int,
+        pressedFace: Int,
+        lipColor: Int,
+        radiusDp: Float
+    ): StateListDrawable {
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), keycapDrawable(pressedFace, lipColor, radiusDp, pressed = true))
+            addState(intArrayOf(), keycapDrawable(normalFace, lipColor, radiusDp, pressed = false))
         }
     }
 }

@@ -1,8 +1,10 @@
 package com.shankuai.ime
 
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -12,13 +14,16 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.shankuai.ime.core.BouncePolicy
 import com.shankuai.ime.core.Candidate
 import com.shankuai.ime.core.ClipboardHistory
+import com.shankuai.ime.core.ClipboardPrivacyPolicy
 import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.InputTypePolicy
 import com.shankuai.ime.core.MascotPet
@@ -94,9 +99,21 @@ class KeyboardController(
     private lateinit var topBarDividerBottom: View
     private lateinit var topBarContentContainer: FrameLayout
     private lateinit var mascotBubble: LinearLayout
+    private lateinit var mascotBubbleDot: View
     private lateinit var mascotBubbleText: TextView
     private lateinit var mascotView: MascotView
     private lateinit var bodyContainer: FrameLayout
+
+    private data class AppearanceKey(
+        val themeMode: String,
+        val isDark: Boolean,
+        val isBold: Boolean,
+        val heightMode: String,
+        val showHintDigits: Boolean,
+        val mascotLevel: Int
+    )
+    private var lastAppearanceKey: AppearanceKey? = null
+    private var idleGreetingRunnable: Runnable? = null
 
     private var isToolbarExpanded = false
     private var bubblePhraseIdx = 0
@@ -201,13 +218,17 @@ class KeyboardController(
     }
 
     private fun captureCurrentClip() {
-        if (state.isPasswordField) return
         try {
             val clip = clipboardManager?.primaryClip ?: return
-            if (clip.itemCount > 0) {
-                val txt = clip.getItemAt(0).coerceToText(context)?.toString()
-                clipboardHistory.record(txt)
+            if (clip.itemCount <= 0) return
+            val isSensitive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                clip.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true
+            } else {
+                clip.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true
             }
+            val txt = clip.getItemAt(0).coerceToText(context)?.toString()
+            if (!ClipboardPrivacyPolicy.shouldRecord(state.isPasswordField, isSensitive, txt)) return
+            clipboardHistory.record(txt)
         } catch (_: Throwable) {
         }
     }
@@ -233,6 +254,28 @@ class KeyboardController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            setOnApplyWindowInsetsListener { v, insets ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val safe = insets.getInsets(
+                        WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()
+                    )
+                    v.setPadding(
+                        safe.left,
+                        0,
+                        safe.right,
+                        maxOf(dp(8), safe.bottom)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    v.setPadding(
+                        insets.systemWindowInsetLeft,
+                        0,
+                        insets.systemWindowInsetRight,
+                        maxOf(dp(8), insets.systemWindowInsetBottom)
+                    )
+                }
+                insets
+            }
         }
 
         topBarDividerTop = View(context).apply {
@@ -283,13 +326,13 @@ class KeyboardController(
             text = "快点我，哼！"
             typeface = FontManager.current(context, prefs.isBold)
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(android.graphics.Color.parseColor("#9A3412"))
             includeFontPadding = false
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(android.graphics.Color.parseColor("#FFFDF9"))
-                setStroke(dp(1), android.graphics.Color.parseColor("#D97757"))
+        }
+
+        mascotBubbleDot = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(5), dp(5)).apply {
+                marginEnd = dp(3)
             }
         }
 
@@ -304,18 +347,10 @@ class KeyboardController(
             ).apply {
                 marginStart = dp(2)
             }
-            // Tiny pointer triangle dot beside the bubble
-            addView(View(context).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(android.graphics.Color.parseColor("#D97757"))
-                }
-                layoutParams = LinearLayout.LayoutParams(dp(5), dp(5)).apply {
-                    marginEnd = dp(3)
-                }
-            })
+            addView(mascotBubbleDot)
             addView(mascotBubbleText)
         }
+        applyBubbleTheme()
 
         rightSlot.addView(topBarContentContainer)
         rightSlot.addView(mascotBubble)
@@ -340,8 +375,35 @@ class KeyboardController(
         rootLayout.addView(topBarDividerBottom)
         rootLayout.addView(bodyContainer)
 
+        lastAppearanceKey = currentAppearanceKey()
         applyRender(InputStateMachine.RenderScope.ALL)
         return rootLayout
+    }
+
+    private fun currentAppearanceKey(): AppearanceKey {
+        val resolved = KeyboardTheme.resolve(context, prefs.themeMode)
+        return AppearanceKey(
+            themeMode = prefs.themeMode,
+            isDark = resolved.isDark,
+            isBold = prefs.isBold,
+            heightMode = prefs.heightMode,
+            showHintDigits = prefs.showHintDigits,
+            mascotLevel = MascotPet.stageForXp(prefs.mascotXp).level
+        )
+    }
+
+    private fun applyBubbleTheme() {
+        if (!::mascotBubbleText.isInitialized || !::mascotBubbleDot.isInitialized) return
+        mascotBubbleText.setTextColor(theme.bubbleText)
+        mascotBubbleText.background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(theme.bubbleBg)
+            setStroke(dp(1), theme.bubbleBorder)
+        }
+        mascotBubbleDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(theme.bubbleBorder)
+        }
     }
 
     fun refreshAppearance() {
@@ -351,10 +413,12 @@ class KeyboardController(
         topBarWrapper.setBackgroundColor(theme.barBg)
         topBarDividerTop.setBackgroundColor(theme.barDivider)
         topBarDividerBottom.setBackgroundColor(theme.barDivider)
+        applyBubbleTheme()
         if (::mascotView.isInitialized) {
             mascotView.setBackdropColor(theme.barBg)
             mascotView.evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
         }
+        lastAppearanceKey = currentAppearanceKey()
         applyRender(InputStateMachine.RenderScope.ALL)
     }
 
@@ -365,19 +429,32 @@ class KeyboardController(
         )
         // Always start collapsed for a clean minimal toolbar
         isToolbarExpanded = false
-        apply(state.onStartInput(spec, prefs.isEnglishDefault))
+        val startOut = state.onStartInput(spec, prefs.isEnglishDefault)
+        apply(startOut)
         captureCurrentClip()
         if (::rootLayout.isInitialized) {
-            refreshAppearance()
+            val newKey = currentAppearanceKey()
+            if (lastAppearanceKey != newKey) {
+                refreshAppearance()
+            } else {
+                applyBubbleTheme()
+                if (::mascotView.isInitialized) {
+                    mascotView.evolutionLevel = newKey.mascotLevel
+                }
+            }
             playJellyEntrance()
             val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
             val greeting = MascotPet.greetingForHour(hour)
-            handler.postDelayed({
+            idleGreetingRunnable?.let { handler.removeCallbacks(it) }
+            val r = Runnable {
+                idleGreetingRunnable = null
                 if (canShowPeriodicBubble()) {
                     showMascotBubble(greeting, autoHideMs = 2400L)
                     scheduleNextBubble(initialDelayMs = 6200L)
                 }
-            }, 360L)
+            }
+            idleGreetingRunnable = r
+            handler.postDelayed(r, 360L)
         }
     }
 
@@ -547,6 +624,8 @@ class KeyboardController(
         handler.removeCallbacks(physicsStepRunnable)
         handler.removeCallbacks(showBubbleRunnable)
         handler.removeCallbacks(hideBubbleRunnable)
+        idleGreetingRunnable?.let { handler.removeCallbacks(it) }
+        idleGreetingRunnable = null
         hideMascotBubble(animated = false)
         longPressFiredKey = null
         activeBackspaceView = null
@@ -875,6 +954,15 @@ class KeyboardController(
     override fun onCommitCandidate(cand: Candidate) {
         awardMascotXp(cand.text.length.coerceAtLeast(1))
         apply(state.onCommitCandidate(cand))
+    }
+
+    override fun onForgetCandidate(word: String) {
+        if (prefs.getUserBoost(word) <= 0) return
+        apply(state.onForgetCandidate(word))
+        try {
+            Toast.makeText(context, "已从词频中移除「$word」", Toast.LENGTH_SHORT).show()
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onCommitNextWord(word: String) {

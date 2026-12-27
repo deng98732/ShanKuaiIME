@@ -34,11 +34,17 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
     var entryCount: Int = 0
         private set
 
-    private val exactMap = HashMap<String, ArrayList<Entry>>(96000)
-    private val jianpinMap = HashMap<String, ArrayList<Entry>>(32000)
-    private val prefixCharMap = HashMap<String, ArrayList<Entry>>(512)
-    private val validSyllables = HashSet<String>(512)
-    private val syllablePrefixes = HashSet<String>(2048)
+    @Volatile
+    private var exactMap: HashMap<String, ArrayList<Entry>> = HashMap()
+    @Volatile
+    private var jianpinMap: HashMap<String, ArrayList<Entry>> = HashMap()
+    @Volatile
+    private var prefixCharMap: HashMap<String, ArrayList<Entry>> = HashMap()
+    @Volatile
+    private var validSyllables: HashSet<String> = HashSet()
+    @Volatile
+    private var syllablePrefixes: HashSet<String> = HashSet()
+    @Volatile
     private var maxSyllableLen = 6
 
     private val bigrams: Map<String, List<String>> = mapOf(
@@ -122,36 +128,57 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
                 }
             }
 
-            val localExact = HashMap<String, ArrayList<Entry>>(96000)
-            val localJianpin = HashMap<String, ArrayList<Entry>>(32000)
+            val localExact = HashMap<String, ArrayList<Entry>>(220_000)
+            val localJianpin = HashMap<String, ArrayList<Entry>>(48_000)
             val localPrefixChar = HashMap<String, ArrayList<Entry>>(512)
             val seenPrefixChar = HashSet<String>(8192)
             var count = 0
 
             dictReader.lineSequence().forEach { line ->
                 if (line.isEmpty()) return@forEach
-                val parts = line.split('\t')
-                if (parts.size < 3) return@forEach
-                val rawPy = parts[0]
-                val word = parts[1]
-                val freq = parts[2].toIntOrNull() ?: 1
-                val syls = rawPy.split('\'')
-                val key = rawPy.replace("'", "")
-                val entry = Entry(word, freq, syls.size)
+                val tab1 = line.indexOf('\t')
+                if (tab1 <= 0) return@forEach
+                val tab2 = line.indexOf('\t', tab1 + 1)
+                if (tab2 <= tab1 + 1) return@forEach
+                val rawPy = line.substring(0, tab1)
+                val word = line.substring(tab1 + 1, tab2)
+                val tab3 = line.indexOf('\t', tab2 + 1)
+                val freqStr = if (tab3 > tab2) line.substring(tab2 + 1, tab3) else line.substring(tab2 + 1)
+                val freq = freqStr.toIntOrNull() ?: 1
+                val hasApos = rawPy.indexOf('\'') >= 0
+                val key: String
+                val sylCount: Int
+                val jp: String?
+                if (!hasApos) {
+                    key = rawPy
+                    sylCount = 1
+                    jp = null
+                } else {
+                    val syls = rawPy.split('\'')
+                    key = buildString(rawPy.length) {
+                        for (c in rawPy) if (c != '\'') append(c)
+                    }
+                    sylCount = syls.size
+                    jp = if (sylCount in 2..5 && freq >= 120) {
+                        buildString(sylCount) {
+                            for (s in syls) if (s.isNotEmpty()) append(s[0])
+                        }
+                    } else null
+                }
+                val entry = Entry(word, freq, sylCount)
                 count++
 
-                val list = localExact.getOrPut(key) { ArrayList(4) }
-                insertTopK(list, entry, maxSize = 28)
+                val list = localExact.getOrPut(key) { ArrayList(if (sylCount == 1) 8 else 4) }
+                // Keep virtually all single-syllable homophones (max observed in dict is 141 for "yi")
+                // so common characters and surnames are never silently dropped.
+                insertTopK(list, entry, maxSize = if (sylCount == 1) 200 else 28)
 
-                if (syls.size in 2..5 && freq >= 120) {
-                    val jp = buildString(syls.size) {
-                        for (s in syls) if (s.isNotEmpty()) append(s[0])
-                    }
+                if (jp != null) {
                     val jpList = localJianpin.getOrPut(jp) { ArrayList(4) }
                     insertTopK(jpList, entry, maxSize = 24)
                 }
 
-                if (syls.size == 1 && key.isNotEmpty()) {
+                if (sylCount == 1 && key.isNotEmpty()) {
                     val p1 = key.substring(0, 1)
                     val p2 = if (key.length >= 2) key.substring(0, 2) else ""
                     if (seenPrefixChar.add("$p1:$word")) {
@@ -169,18 +196,12 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
             localJianpin.values.forEach { it.sortByDescending { e -> e.freq } }
             localPrefixChar.values.forEach { it.sortByDescending { e -> e.freq } }
 
-            validSyllables.clear()
-            validSyllables.addAll(localValid)
-            syllablePrefixes.clear()
-            syllablePrefixes.addAll(localPrefixes)
+            validSyllables = localValid
+            syllablePrefixes = localPrefixes
             maxSyllableLen = localMaxLen
-
-            exactMap.clear()
-            exactMap.putAll(localExact)
-            jianpinMap.clear()
-            jianpinMap.putAll(localJianpin)
-            prefixCharMap.clear()
-            prefixCharMap.putAll(localPrefixChar)
+            exactMap = localExact
+            jianpinMap = localJianpin
+            prefixCharMap = localPrefixChar
             entryCount = count
             isReady = true
             true
@@ -312,7 +333,9 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
 
         fun entryScore(word: String, freq: Int, sylLen: Int): Double {
             val userBoost = boostCache.getOrPut(word) { freqStore.getUserBoost(word) }
-            return ln(freq.toDouble() + 1.0) + sylLen * 1.15 + userBoost * 2.4
+            // Logarithmic boost promotes frequent personal choices within the same tier
+            // (max ~23.6 at 500) without ever hijacking exact matches or whole sentences.
+            return ln(freq.toDouble() + 1.0) + sylLen * 1.15 + ln(userBoost.toDouble() + 1.0) * 3.8
         }
 
         // 1. Exact full-match words
@@ -388,7 +411,7 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
 
         for (i in 0 until n) {
             if (dp[i] == Double.NEGATIVE_INFINITY) continue
-            val maxEnd = (i + 5).coerceAtMost(n)
+            val maxEnd = (i + 7).coerceAtMost(n)
             var found = false
             for (j in i + 1..maxEnd) {
                 val key = segs.subList(i, j).joinToString("")

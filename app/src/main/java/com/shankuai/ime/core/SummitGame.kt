@@ -23,7 +23,10 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
         val y: Float,
         val w: Float,
         val h: Float,
-        val hasSpring: Boolean = false
+        val hasSpring: Boolean = false,
+        val breakable: Boolean = false,
+        var crumbleTimer: Float = -1f,
+        var broken: Boolean = false
     )
 
     data class Spike(val x: Float, val y: Float, val w: Float)
@@ -47,11 +50,13 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
     enum class Event {
         NONE,
         JUMP,
+        LAND,
         DASH,
         SPRING,
         STRAWBERRY,
         CRYSTAL_HIT,
         CRYSTAL_SHATTER,
+        CRUMBLE,
         HURT,
         SUMMIT
     }
@@ -99,6 +104,8 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
     var cameraX: Float = 0f
         private set
     var lastEvent: Event = Event.NONE
+        private set
+    var hitstopTimer: Float = 0f
         private set
 
     var chapter: Chapter = initialChapter
@@ -160,7 +167,12 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
         checkpointY = 204f
         lastEvent = Event.NONE
         afterimageSpawnTimer = 0f
+        hitstopTimer = 0f
         afterimages.clear()
+        platforms.forEach {
+            it.crumbleTimer = -1f
+            it.broken = false
+        }
         strawberries.forEach { it.collected = false }
         crystals.forEach {
             it.shattered = false
@@ -182,6 +194,7 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
             dashAvailable = true
             jumpsLeft = jumpsLeft.coerceAtLeast(1)
             vy = vy.coerceAtMost(-90f)
+            hitstopTimer = HITSTOP_CRYSTAL_SEC
             lastEvent = Event.CRYSTAL_SHATTER
             Event.CRYSTAL_SHATTER
         } else {
@@ -210,6 +223,23 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
         val dt = rawDt.coerceIn(0f, 0.04f)
         lastEvent = Event.NONE
         if (reachedSummit || dt <= 0f) return lastEvent
+
+        // Micro hitstop freeze frame for juicy crystal shatters & strawberry grabs!
+        if (hitstopTimer > 0f) {
+            hitstopTimer = (hitstopTimer - dt).coerceAtLeast(0f)
+            return Event.NONE
+        }
+
+        // Advance crumbling platforms
+        for (p in platforms) {
+            if (p.breakable && !p.broken && p.crumbleTimer >= 0f) {
+                p.crumbleTimer -= dt
+                if (p.crumbleTimer <= 0f) {
+                    p.broken = true
+                    lastEvent = Event.CRUMBLE
+                }
+            }
+        }
 
         runTimeSec += dt
         if (coyoteTimer > 0f) coyoteTimer -= dt
@@ -264,6 +294,7 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
         // Platform landing & spring cloud bounce
         var landed = false
         for (p in platforms) {
+            if (p.broken) continue
             val horizOverlap = playerX + playerW > p.x + 3f && playerX < p.x + p.w - 3f
             if (horizOverlap && vy >= 0f && prevBottom <= p.y + 10f && playerY + playerH >= p.y) {
                 playerY = p.y - playerH
@@ -274,6 +305,9 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
                     dashAvailable = true
                     lastEvent = Event.SPRING
                 } else {
+                    if (p.breakable && p.crumbleTimer < 0f) {
+                        p.crumbleTimer = CRUMBLE_DELAY_SEC
+                    }
                     vy = 0f
                     landed = true
                 }
@@ -282,14 +316,18 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
         }
 
         if (landed) {
-            if (!onGround) {
-                onGround = true
+            if (!onGround && lastEvent == Event.NONE) {
+                lastEvent = Event.LAND
             }
+            onGround = true
             coyoteTimer = COYOTE_TIME_SEC
             jumpsLeft = 2
             dashAvailable = true
-            // Update safe checkpoint periodically on wide ground platforms
-            if (playerX > checkpointX + 360f) {
+            // Update safe checkpoint periodically on solid non-breakable wide platforms
+            val onSolid = platforms.any {
+                !it.breakable && !it.broken && playerX + playerW > it.x && playerX < it.x + it.w && playerY + playerH == it.y
+            }
+            if (onSolid && playerX > checkpointX + 360f) {
                 checkpointX = (playerX - 24f).coerceAtLeast(88f)
                 checkpointY = playerY
             }
@@ -308,6 +346,7 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
                     s.collected = true
                     strawberriesCollected++
                     dashAvailable = true // Reward daring grabs with a dash refresh!
+                    hitstopTimer = HITSTOP_STRAWBERRY_SEC
                     lastEvent = Event.STRAWBERRY
                 }
             }
@@ -355,6 +394,11 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
             dashTimer = 0f
             dashAvailable = true
             jumpsLeft = 2
+            // Restore breakable platforms on retry so the player is never soft-locked!
+            platforms.forEach {
+                it.crumbleTimer = -1f
+                it.broken = false
+            }
             lastEvent = Event.HURT
         }
 
@@ -382,6 +426,9 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
         const val SPRING_VELOCITY = -490f
         const val COYOTE_TIME_SEC = 0.11f
         const val JUMP_BUFFER_SEC = 0.12f
+        const val CRUMBLE_DELAY_SEC = 0.48f
+        const val HITSTOP_CRYSTAL_SEC = 0.036f
+        const val HITSTOP_STRAWBERRY_SEC = 0.028f
 
         private fun buildPlatforms(ch: Chapter): List<Platform> = when (ch) {
             Chapter.NIGHT_CABIN -> buildChapter1Platforms()
@@ -527,11 +574,11 @@ class SummitGame(initialChapter: Chapter = Chapter.NIGHT_CABIN) {
             Platform(2100f, 234f, 46f, 12f, hasSpring = true),
             Platform(2220f, 138f, 190f, 22f),
             Platform(2460f, 212f, 330f, 148f),
-            // High reward ledge + safe bottom
-            Platform(2560f, 124f, 150f, 18f),
+            // High reward ledge + safe bottom (crumbling bridge teaches momentum!)
+            Platform(2560f, 124f, 150f, 18f, breakable = true),
             Platform(2860f, 234f, 290f, 126f),
             Platform(3220f, 216f, 240f, 144f),
-            Platform(3340f, 132f, 140f, 20f),
+            Platform(3340f, 132f, 140f, 20f, breakable = true),
             Platform(3520f, 234f, 250f, 126f),
             Platform(3680f, 226f, 46f, 12f, hasSpring = true),
             // Final summit ridge

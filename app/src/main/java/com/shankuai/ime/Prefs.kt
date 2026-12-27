@@ -87,6 +87,10 @@ class Prefs(context: Context) : WordFreqStore {
         campUnlockedCsv = com.shankuai.ime.core.CampDecor.serializeUnlocked(ids)
     }
 
+    var summitSoundEnabled: Boolean
+        get() = sp.getBoolean(KEY_SUMMIT_SOUND, true)
+        set(value) = sp.edit().putBoolean(KEY_SUMMIT_SOUND, value).apply()
+
     var summitClears: Int
         get() = sp.getInt(KEY_SUMMIT_CLEARS, 0)
         set(value) = sp.edit().putInt(KEY_SUMMIT_CLEARS, value.coerceAtLeast(0)).apply()
@@ -183,6 +187,11 @@ class Prefs(context: Context) : WordFreqStore {
 
     override fun getUserBoost(word: String): Int = userFreqSp.getInt(word, 0)
 
+    override fun removeWord(word: String) {
+        if (word.isEmpty()) return
+        userFreqSp.edit().remove(word).apply()
+    }
+
     override fun clearUserFreq() {
         userFreqSp.edit().clear().apply()
     }
@@ -205,6 +214,7 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_SUMMIT_CLEARS = "summit_clears"
         const val KEY_INK_CHAR_BUCKET = "summit_ink_char_bucket"
         const val KEY_CAMP_UNLOCKED = "summit_camp_unlocked"
+        const val KEY_SUMMIT_SOUND = "summit_sound_enabled"
         const val KEY_QUOTE_INTERVAL = "mascot_quote_interval"
         const val KEY_IDLE_GREETING = "mascot_idle_greeting"
         const val KEY_DRAG_QUOTES = "mascot_drag_quotes"

@@ -1,8 +1,8 @@
 {
-  "versionCode": 23,
-  "versionName": "2.4.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.4.0/ShanKuaiIME-v2.4.0-release.apk",
-  "changelog": "上线《山快登顶》Phase 4 完整收官：新增「暖夜山屋营地」实时像素场景；用日常打字/闯关攒下的墨滴点亮篝火、暖光路灯、红漆邮箱与木屋彩灯；顶部新增复古深紫金角像素头像对话框，联动喜/怒/哀/乐自定义语录（轻点画面切换）",
-  "sha256": "33245c983967164b01823ad1fc077877dcc432a6d51b158873a6265bb0206f20",
+  "versionCode": 24,
+  "versionName": "2.4.1",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.4.1/ShanKuaiIME-v2.4.1-release.apk",
+  "changelog": "地基修复包：放宽单音节词库上限找回 1,940 个常用单字（毅/译/积/俞/禹/址/赋等）；优化词典冷启动哈希表容量与原子替换；个人词频改为对数加权防止劫持首选，支持长按候选词删除错误词频；剪贴板拦截 EXTRA_IS_SENSITIVE 敏感标记；根布局接入 WindowInsets 自动避开底部手势条/挖孔；4 套主题全部达标 ≥4.5:1 对比度并修复深色刺眼白气泡；补齐全部按键顶面下沉按压反馈与滑出取消；《山快登顶》同步纳入碎裂平台与 8-bit 音效基础模块",
+  "sha256": "6fa6a7a0f7e8af7f5ee936b7a82b4de9ab660330ef21e61692f6c44c4ff5625d",
   "forceUpdate": false
 }
