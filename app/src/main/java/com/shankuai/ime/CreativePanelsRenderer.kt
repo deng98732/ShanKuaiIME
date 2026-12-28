@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.shankuai.ime.core.DraftPad
+import com.shankuai.ime.core.ExcerptPocket
 import com.shankuai.ime.core.TextMagicWand
 import com.shankuai.ime.core.TimeMailbox
 import com.shankuai.ime.core.TypingReceipt
@@ -79,6 +80,203 @@ class CreativePanelsRenderer(private val context: Context) {
         fun onCommitFortune(text: String)
         fun onClose()
         fun feedback()
+    }
+
+    interface ExcerptCallbacks {
+        fun getItems(): List<ExcerptPocket.Item>
+        fun getActiveTag(): String
+        fun getSaveSourceText(): String
+        fun getReviewItem(): ExcerptPocket.Item?
+        fun onSelectTag(tag: String)
+        fun onSaveFromSource()
+        fun onNextReview()
+        fun onInsertItem(text: String)
+        fun onDeleteItem(id: String)
+        fun onClose()
+        fun feedback()
+    }
+
+    fun buildExcerptPanel(
+        heightPx: Int,
+        cfg: KeyboardViewRenderer.RenderConfig,
+        cb: ExcerptCallbacks
+    ): View {
+        val activeTag = cb.getActiveTag()
+        val allItems = cb.getItems()
+        val visible = ExcerptPocket.filterByTag(allItems, activeTag)
+        val review = cb.getReviewItem()
+        val saveSrc = cb.getSaveSourceText()
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+
+        // Top filter row + close
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply {
+                bottomMargin = dp(6)
+            }
+        }
+        val tagScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        }
+        val tagInner = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        ExcerptPocket.FILTER_TAGS.forEach { t ->
+            tagInner.addView(chip(t, active = t == activeTag, cfg = cfg) {
+                cb.feedback()
+                cb.onSelectTag(t)
+            })
+        }
+        tagScroll.addView(tagInner)
+        head.addView(tagScroll)
+        head.addView(chip("返回", active = false, cfg = cfg) {
+            cb.feedback()
+            cb.onClose()
+        })
+        root.addView(head)
+
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+        // Optional daily review card
+        if (review != null) {
+            val revCard = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(8), dp(11), dp(8))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(cfg.theme.bubbleBg)
+                    setStroke(dp(1.5f), cfg.theme.bubbleBorder)
+                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(6)
+                }
+                setOnClickListener {
+                    cb.feedback()
+                    cb.onInsertItem(review.text)
+                }
+            }
+            revCard.addView(TextView(context).apply {
+                text = "📖 重温 · ${review.tag}（点卡片填入）"
+                typeface = cfg.boldTypeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor(cfg.theme.bubbleBorder)
+                setPadding(0, 0, 0, dp(2))
+            })
+            revCard.addView(TextView(context).apply {
+                text = review.text
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(cfg.theme.bubbleText)
+            })
+            list.addView(revCard)
+        }
+
+        if (visible.isEmpty()) {
+            list.addView(TextView(context).apply {
+                text = "这个标签下还没有摘抄，复制一句好话/生词点下面「+ 收藏」吧！"
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(cfg.theme.mutedText)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(16), dp(10), dp(16))
+            })
+        } else {
+            visible.forEach { item ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(8), dp(8), dp(10))
+                    background = statefulKeycap(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 9f)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(6)
+                    }
+                    setOnClickListener {
+                        cb.feedback()
+                        cb.onInsertItem(item.text)
+                    }
+                }
+                row.addView(TextView(context).apply {
+                    text = item.tag
+                    typeface = cfg.boldTypeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                    setTextColor(cfg.theme.accent)
+                    setPadding(dp(6), dp(2), dp(6), dp(2))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(6).toFloat()
+                        setColor(cfg.theme.accentSoftBg)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        marginEnd = dp(6)
+                    }
+                })
+                row.addView(TextView(context).apply {
+                    text = item.text
+                    typeface = cfg.typeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    setTextColor(cfg.theme.keyText)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                row.addView(TextView(context).apply {
+                    text = "✕"
+                    typeface = cfg.typeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextColor(cfg.theme.mutedText)
+                    setPadding(dp(8), dp(2), dp(4), dp(2))
+                    setOnClickListener {
+                        cb.feedback()
+                        cb.onDeleteItem(item.id)
+                    }
+                })
+                list.addView(row)
+            }
+        }
+        scroll.addView(list)
+        root.addView(scroll)
+
+        // Bottom quick actions
+        val btnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                topMargin = dp(4)
+            }
+        }
+        fun exBtn(label: String, weight: Float, accent: Boolean, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                typeface = if (accent) cfg.boldTypeface else cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(if (accent) cfg.theme.accentText else cfg.theme.keyText)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                background = statefulKeycap(
+                    if (accent) cfg.theme.accent else cfg.theme.keyFuncBg,
+                    if (accent) cfg.theme.accentPressed else cfg.theme.keyFuncPressed,
+                    if (accent) cfg.theme.accentLip else cfg.theme.keyFuncLip,
+                    8f
+                )
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                    marginEnd = dp(4)
+                }
+                setOnClickListener { cb.feedback(); onClick() }
+            }
+        val saveLabel = if (saveSrc.isEmpty()) "+ 收藏（先复制/写草稿）" else "+ 收藏到「${if (activeTag == ExcerptPocket.TAG_ALL) "好句" else activeTag}」"
+        btnRow.addView(exBtn("换一条重温", 0.9f, accent = false) { cb.onNextReview() })
+        btnRow.addView(exBtn(saveLabel, 1.6f, accent = true) { cb.onSaveFromSource() })
+        root.addView(btnRow)
+        return root
     }
 
     fun buildMailboxPanel(

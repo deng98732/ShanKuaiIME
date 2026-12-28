@@ -133,6 +133,8 @@ class KeyboardController(
     private var lastClipCapturedMs: Long = 0L
     private var dismissedClipText: String? = null
     private var fortuneOffset: Int = 0
+    private var excerptActiveTag: String = com.shankuai.ime.core.ExcerptPocket.TAG_ALL
+    private var excerptReviewSeed: Int = 0
     private var idleGreetingRunnable: Runnable? = null
     private var deferredClipCheckRunnable: Runnable? = null
     private var jellyAnimator: android.animation.ValueAnimator? = null
@@ -1501,6 +1503,66 @@ class KeyboardController(
         commitOrDraft(text)
         awardMascotXp(1)
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
+    }
+
+    private fun loadExcerptItems(): List<com.shankuai.ime.core.ExcerptPocket.Item> {
+        val parsed = com.shankuai.ime.core.ExcerptPocket.parse(prefs.excerptPocketRaw)
+        return if (parsed.isEmpty()) com.shankuai.ime.core.ExcerptPocket.DEFAULT_SAMPLES else parsed
+    }
+
+    override fun onToggleExcerptPanel() {
+        apply(state.onToggleExcerptPanel())
+    }
+
+    override fun getExcerptItems(): List<com.shankuai.ime.core.ExcerptPocket.Item> = loadExcerptItems()
+
+    override fun getExcerptActiveTag(): String = excerptActiveTag
+
+    override fun getExcerptSaveSource(): String {
+        val draft = draftSession.textOf().trim()
+        if (draft.isNotEmpty()) return draft
+        return clipboardHistory.items().firstOrNull()?.trim().orEmpty()
+    }
+
+    override fun getExcerptReviewItem(): com.shankuai.ime.core.ExcerptPocket.Item? =
+        com.shankuai.ime.core.ExcerptPocket.pickReview(loadExcerptItems(), excerptReviewSeed)
+
+    override fun onExcerptSelectTag(tag: String) {
+        excerptActiveTag = tag
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onExcerptSaveFromSource() {
+        val src = getExcerptSaveSource()
+        if (src.isEmpty()) {
+            showMascotBubble("先复制一句话或写草稿再来收藏~", autoHideMs = 1800L)
+            return
+        }
+        val tag = if (excerptActiveTag == com.shankuai.ime.core.ExcerptPocket.TAG_ALL) "好句" else excerptActiveTag
+        val current = com.shankuai.ime.core.ExcerptPocket.parse(prefs.excerptPocketRaw)
+        val next = com.shankuai.ime.core.ExcerptPocket.add(current, src, tag, System.currentTimeMillis())
+        prefs.excerptPocketRaw = com.shankuai.ime.core.ExcerptPocket.serialize(next)
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        showMascotBubble("已收进「$tag」摘抄本！", autoHideMs = 1500L)
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onExcerptNextReview() {
+        excerptReviewSeed++
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onExcerptInsertItem(text: String) {
+        commitOrDraft(text)
+        awardMascotXp(1)
+        apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
+    }
+
+    override fun onExcerptDeleteItem(id: String) {
+        val current = com.shankuai.ime.core.ExcerptPocket.parse(prefs.excerptPocketRaw)
+        val next = com.shankuai.ime.core.ExcerptPocket.remove(current, id)
+        prefs.excerptPocketRaw = com.shankuai.ime.core.ExcerptPocket.serialize(next)
+        applyRender(InputStateMachine.RenderScope.BODY)
     }
 
     override fun onDraftLaunch(wrapInBox: Boolean) {

@@ -24,6 +24,7 @@ import com.shankuai.ime.core.ClipboardHistory
 import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.QuickPhrases
 import com.shankuai.ime.core.DraftPad
+import com.shankuai.ime.core.ExcerptPocket
 import com.shankuai.ime.core.RpgTextArt
 import com.shankuai.ime.core.SmartClipSuggester
 import com.shankuai.ime.core.SpaceCursorPolicy
@@ -122,6 +123,16 @@ class KeyboardViewRenderer(
         fun onOpenMailLetter(id: String) {}
         fun onDrawNextFortune() {}
         fun onCommitFortune(text: String) {}
+        fun onToggleExcerptPanel() {}
+        fun getExcerptItems(): List<ExcerptPocket.Item> = emptyList()
+        fun getExcerptActiveTag(): String = ExcerptPocket.TAG_ALL
+        fun getExcerptSaveSource(): String = ""
+        fun getExcerptReviewItem(): ExcerptPocket.Item? = null
+        fun onExcerptSelectTag(tag: String) {}
+        fun onExcerptSaveFromSource() {}
+        fun onExcerptNextReview() {}
+        fun onExcerptInsertItem(text: String) {}
+        fun onExcerptDeleteItem(id: String) {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -335,6 +346,16 @@ class KeyboardViewRenderer(
                     cfg = cfg
                 ) {
                     callbacks.onToggleMailboxPanel()
+                }.also { animatedViews.add(it) }
+            )
+
+            toolsRow.addView(
+                makeToolChip(
+                    "摘抄",
+                    active = state.panelMode == InputStateMachine.PanelMode.EXCERPT,
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleExcerptPanel()
                 }.also { animatedViews.add(it) }
             )
 
@@ -573,6 +594,23 @@ class KeyboardViewRenderer(
                     override fun onOpenLetter(id: String) = callbacks.onOpenMailLetter(id)
                     override fun onDrawNextFortune() = callbacks.onDrawNextFortune()
                     override fun onCommitFortune(text: String) = callbacks.onCommitFortune(text)
+                    override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+                    override fun feedback() = callbacks.feedback()
+                }
+            )
+            InputStateMachine.PanelMode.EXCERPT -> creativePanels.buildExcerptPanel(
+                dp(keyHeightDp(cfg.heightMode) * 4 + 28),
+                cfg,
+                object : CreativePanelsRenderer.ExcerptCallbacks {
+                    override fun getItems() = callbacks.getExcerptItems()
+                    override fun getActiveTag() = callbacks.getExcerptActiveTag()
+                    override fun getSaveSourceText() = callbacks.getExcerptSaveSource()
+                    override fun getReviewItem() = callbacks.getExcerptReviewItem()
+                    override fun onSelectTag(tag: String) = callbacks.onExcerptSelectTag(tag)
+                    override fun onSaveFromSource() = callbacks.onExcerptSaveFromSource()
+                    override fun onNextReview() = callbacks.onExcerptNextReview()
+                    override fun onInsertItem(text: String) = callbacks.onExcerptInsertItem(text)
+                    override fun onDeleteItem(id: String) = callbacks.onExcerptDeleteItem(id)
                     override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
                     override fun feedback() = callbacks.feedback()
                 }

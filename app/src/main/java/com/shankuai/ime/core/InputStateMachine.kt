@@ -11,7 +11,7 @@ class InputStateMachine(
     initialEnglish: Boolean = false,
     private val quickPhrasesProvider: () -> String = { "" }
 ) {
-    enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES, EDIT, RPG, BOMB, DRAFT, MAGIC, RECEIPT, MAILBOX }
+    enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES, EDIT, RPG, BOMB, DRAFT, MAGIC, RECEIPT, MAILBOX, EXCERPT }
     enum class EmojiTab { EMOJI, KAOMOJI }
     enum class RpgTab { BOX, BAR, MOOD }
     enum class EditAction { SELECT_ALL, COPY, CUT, PASTE, LINE_START, LINE_END }
@@ -349,6 +349,12 @@ class InputStateMachine(
 
     fun onToggleMailboxPanel(): Output {
         panelMode = if (panelMode == PanelMode.MAILBOX) PanelMode.ALPHA else PanelMode.MAILBOX
+        isCandidatesExpanded = false
+        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onToggleExcerptPanel(): Output {
+        panelMode = if (panelMode == PanelMode.EXCERPT) PanelMode.ALPHA else PanelMode.EXCERPT
         isCandidatesExpanded = false
         return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
     }

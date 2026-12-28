@@ -46,6 +46,10 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getString(KEY_TIME_MAILBOX, "").orEmpty()
         set(value) = sp.edit().putString(KEY_TIME_MAILBOX, value).apply()
 
+    var excerptPocketRaw: String
+        get() = sp.getString(KEY_EXCERPT_POCKET, "").orEmpty()
+        set(value) = sp.edit().putString(KEY_EXCERPT_POCKET, value).apply()
+
     var isEnglishDefault: Boolean
         get() = sp.getBoolean(KEY_EN_DEFAULT, false)
         set(value) = sp.edit().putBoolean(KEY_EN_DEFAULT, value).apply()
@@ -224,6 +228,7 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_WEATHER = "weather_enabled"
         const val KEY_TYPING_RECEIPT = "typing_receipt_today"
         const val KEY_TIME_MAILBOX = "time_mailbox_letters"
+        const val KEY_EXCERPT_POCKET = "excerpt_pocket_items"
         const val KEY_EN_DEFAULT = "en_default"
         const val KEY_DRAFT_PAD = "draft_pad_slots"
         const val KEY_QUICK_PHRASES = "quick_phrases"
