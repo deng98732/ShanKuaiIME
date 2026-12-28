@@ -1,8 +1,8 @@
 {
-  "versionCode": 29,
-  "versionName": "2.6.1",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.6.1/ShanKuaiIME-v2.6.1-release.apk",
-  "changelog": "修复剪贴板秒懂气泡在部分机型上不显示/被遮挡的问题：1) 存在秒懂气泡或到期时光来信时自动隐藏并暂停吉祥物问候气泡；2) 新增 onWindowShown() 与 260ms 延迟补读剪贴板，解决 Android 10+ 切输入框焦点尚未就绪时读取为空的问题；3) 顶栏优先级调整为秒懂气泡优先于时光来信提示",
-  "sha256": "bcbe0fb160a69e773f98f7bc88f9d5b6fd84ebff68431d88f2f0386654d58b97",
+  "versionCode": 30,
+  "versionName": "2.7.0",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.7.0/ShanKuaiIME-v2.7.0-release.apk",
+  "changelog": "1. 新增「摘抄 & 复习口袋」：分标签本地收藏好句、英语生词、考点与灵感，支持重温卡片与一键填入。\n2. 新增「离线小词典 & 写作锦囊」：支持 /fy /cy /gs /mj 命令与「锦囊」面板，未收录词自动提示并回退推荐词。\n3. 新增「温柔提醒 & 生日」：闲置气泡提供熬夜、久打喝水、换季问候与生日提醒；设置页「语录」支持开关与生日 MM-DD 校验。\n4. 新增「30 秒呼吸抱抱」：3 轮吸停呼缓动引导面板，收起或切走自动停止动画。\n5. 发版前修复 6 项边界与生命周期问题（非法生日校验、示例摘抄删除、重温筛选、小词典空白回退、动画后台残留、久打计时重置）。",
+  "sha256": "697920688c034e2693729a0f7ea2e53de20660980dd28ebfcf21b757d3502a44",
   "forceUpdate": false
 }
