@@ -1,8 +1,8 @@
 {
-  "versionCode": 28,
-  "versionName": "2.6.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.6.0/ShanKuaiIME-v2.6.0-release.apk",
-  "changelog": "山快 v2.6.0：① 剪贴板秒懂气泡（复制后 60 秒内顶栏空闲轻弹，支持验证码一键填入、纯算式直出结果、手机号脱敏、长文本/地址一键跳转拆词炸弹；严格跳过密码/敏感剪贴板并走 commitOrDraft 收口）；② 红漆邮箱·时光信箱（可将草稿/剪贴板投递给 7 天/30 天后的自己或马上拆信体验，到期时顶栏自动提醒拆信，并支持每天抽取今日像素签一键发送）；全部 26 套件 / 129 条单测与不变量校验通过",
-  "sha256": "554663297bac02e5dd0d0b6fde5f6775d2c426af2b324e2053b9155f8226a819",
+  "versionCode": 29,
+  "versionName": "2.6.1",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.6.1/ShanKuaiIME-v2.6.1-release.apk",
+  "changelog": "修复剪贴板秒懂气泡在部分机型上不显示/被遮挡的问题：1) 存在秒懂气泡或到期时光来信时自动隐藏并暂停吉祥物问候气泡；2) 新增 onWindowShown() 与 260ms 延迟补读剪贴板，解决 Android 10+ 切输入框焦点尚未就绪时读取为空的问题；3) 顶栏优先级调整为秒懂气泡优先于时光来信提示",
+  "sha256": "bcbe0fb160a69e773f98f7bc88f9d5b6fd84ebff68431d88f2f0386654d58b97",
   "forceUpdate": false
 }
