@@ -50,6 +50,21 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getString(KEY_EXCERPT_POCKET, "").orEmpty()
         set(value) = sp.edit().putString(KEY_EXCERPT_POCKET, value).apply()
 
+    var careRemindersEnabled: Boolean
+        get() = sp.getBoolean(KEY_CARE_ENABLED, true)
+        set(value) = sp.edit().putBoolean(KEY_CARE_ENABLED, value).apply()
+
+    var careBirthdayMmDd: String
+        get() = sp.getString(KEY_CARE_BIRTHDAY, "").orEmpty()
+        set(value) = sp.edit().putString(
+            KEY_CARE_BIRTHDAY,
+            com.shankuai.ime.core.CareReminder.normalizeBirthday(value)
+        ).apply()
+
+    var careShownKeysRaw: String
+        get() = sp.getString(KEY_CARE_SHOWN_KEYS, "").orEmpty()
+        set(value) = sp.edit().putString(KEY_CARE_SHOWN_KEYS, value).apply()
+
     var isEnglishDefault: Boolean
         get() = sp.getBoolean(KEY_EN_DEFAULT, false)
         set(value) = sp.edit().putBoolean(KEY_EN_DEFAULT, value).apply()
@@ -229,6 +244,9 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_TYPING_RECEIPT = "typing_receipt_today"
         const val KEY_TIME_MAILBOX = "time_mailbox_letters"
         const val KEY_EXCERPT_POCKET = "excerpt_pocket_items"
+        const val KEY_CARE_ENABLED = "care_reminders_enabled"
+        const val KEY_CARE_BIRTHDAY = "care_birthday_mmdd"
+        const val KEY_CARE_SHOWN_KEYS = "care_shown_keys_today"
         const val KEY_EN_DEFAULT = "en_default"
         const val KEY_DRAFT_PAD = "draft_pad_slots"
         const val KEY_QUICK_PHRASES = "quick_phrases"

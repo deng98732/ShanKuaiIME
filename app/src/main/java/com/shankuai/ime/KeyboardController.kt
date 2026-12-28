@@ -136,6 +136,7 @@ class KeyboardController(
     private var excerptActiveTag: String = com.shankuai.ime.core.ExcerptPocket.TAG_ALL
     private var excerptReviewSeed: Int = 0
     private var studyOffset: Int = 0
+    private var activeSessionStartMs: Long = 0L
     private var idleGreetingRunnable: Runnable? = null
     private var deferredClipCheckRunnable: Runnable? = null
     private var jellyAnimator: android.animation.ValueAnimator? = null
@@ -535,10 +536,14 @@ class KeyboardController(
                 }
             }
             playJellyEntrance()
+            if (activeSessionStartMs == 0L) {
+                activeSessionStartMs = android.os.SystemClock.uptimeMillis()
+            }
             updateWeatherMode()
             if (::weatherView.isInitialized) weatherView.setActive(prefs.weatherEnabled)
-            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-            val greeting = MascotPet.greetingForHour(hour)
+            val cal = java.util.Calendar.getInstance()
+            val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            val greeting = pickIdleGreetingOrCareReminder(cal, hour)
             idleGreetingRunnable?.let { handler.removeCallbacks(it) }
             val r = Runnable {
                 idleGreetingRunnable = null
@@ -798,6 +803,34 @@ class KeyboardController(
         handler.post {
             apply(state.onDictionaryReady())
         }
+    }
+
+    private fun pickIdleGreetingOrCareReminder(cal: java.util.Calendar, hour: Int): String {
+        if (prefs.careRemindersEnabled) {
+            val today = todayDayKey()
+            val month = cal.get(java.util.Calendar.MONTH) + 1
+            val day = cal.get(java.util.Calendar.DAY_OF_MONTH)
+            val activeMin = if (activeSessionStartMs > 0L) {
+                ((android.os.SystemClock.uptimeMillis() - activeSessionStartMs) / 60_000L).toInt().coerceAtLeast(0)
+            } else 0
+            val savedRaw = prefs.careShownKeysRaw
+            val shown = savedRaw.split(',').filter { it.contains(today) }.toMutableSet()
+            val rem = com.shankuai.ime.core.CareReminder.pick(
+                dayKey = today,
+                hourOfDay = hour,
+                month = month,
+                day = day,
+                activeTypingMinutes = activeMin,
+                birthdayMmDd = prefs.careBirthdayMmDd,
+                shownKeys = shown
+            )
+            if (rem != null) {
+                shown.add(rem.key)
+                prefs.careShownKeysRaw = shown.joinToString(",")
+                return rem.text
+            }
+        }
+        return MascotPet.greetingForHour(hour)
     }
 
     private fun cancelAllTransient() {
