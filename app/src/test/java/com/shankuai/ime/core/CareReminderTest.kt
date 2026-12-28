@@ -12,7 +12,16 @@ class CareReminderTest {
     @Test
     fun normalizeAndMatchBirthday_handlesValidAndInvalidInputs() {
         assertEquals("05-20", CareReminder.normalizeBirthday("5-20"))
+        assertEquals("02-29", CareReminder.normalizeBirthday("2-29"))
         assertEquals("12-28", CareReminder.normalizeBirthday(" 12-28 "))
+        assertEquals("", CareReminder.normalizeBirthday("02-30"))
+        assertEquals("", CareReminder.normalizeBirthday("02-31"))
+        assertEquals("", CareReminder.normalizeBirthday("04-31"))
+        assertEquals("", CareReminder.normalizeBirthday("06-31"))
+        assertEquals("", CareReminder.normalizeBirthday("09-31"))
+        assertEquals("", CareReminder.normalizeBirthday("11-31"))
+        assertEquals("", CareReminder.normalizeBirthday("00-10"))
+        assertEquals("", CareReminder.normalizeBirthday("01-00"))
         assertEquals("", CareReminder.normalizeBirthday("13-40"))
         assertEquals("", CareReminder.normalizeBirthday("abc"))
         assertTrue(CareReminder.isBirthdayToday("12-28", 12, 28))

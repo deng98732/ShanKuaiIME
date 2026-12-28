@@ -25,6 +25,14 @@ class ExcerptPocketTest {
         val afterDel = ExcerptPocket.remove(restored, "e3")
         assertEquals(1, afterDel.size)
         assertEquals("e2", afterDel.first().id)
+
+        // Same-timestamp additions never collide on id, and control delimiters are stripped
+        var sameMs = ExcerptPocket.add(emptyList(), "第一条\u001E脏数据\u001F", "好句", 5000L)
+        sameMs = ExcerptPocket.add(sameMs, "第二条", "灵感", 5000L)
+        assertEquals(2, sameMs.map { it.id }.toSet().size)
+        val roundTripDirty = ExcerptPocket.parse(ExcerptPocket.serialize(sameMs))
+        assertEquals(2, roundTripDirty.size)
+        assertEquals("第一条脏数据", roundTripDirty.last().text)
     }
 
     @Test

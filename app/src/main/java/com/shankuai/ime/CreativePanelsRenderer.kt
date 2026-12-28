@@ -127,7 +127,15 @@ class CreativePanelsRenderer(private val context: Context) {
         var quoteSeed = 0
         var activeAnim: ValueAnimator? = null
 
-        val root = LinearLayout(context).apply {
+        val root = object : LinearLayout(context) {
+            override fun onWindowVisibilityChanged(visibility: Int) {
+                super.onWindowVisibilityChanged(visibility)
+                if (visibility != View.VISIBLE) {
+                    activeAnim?.cancel()
+                    activeAnim = null
+                }
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)
             setPadding(dp(10), dp(6), dp(10), dp(8))
@@ -337,9 +345,20 @@ class CreativePanelsRenderer(private val context: Context) {
 
         when (tab) {
             InputStateMachine.StudyTab.DICT -> {
-                val matches = if (clipQ.isNotEmpty() && clipQ.all { it in 'a'..'z' || it in 'A'..'Z' }) {
-                    OfflineStudyKit.lookupEnglish(clipQ, limit = 6)
+                val isAsciiWord = clipQ.isNotEmpty() && clipQ.all { it in 'a'..'z' || it in 'A'..'Z' }
+                val directMatches = if (isAsciiWord) OfflineStudyKit.lookupEnglish(clipQ, limit = 6) else emptyList()
+                val matches = if (directMatches.isNotEmpty()) {
+                    directMatches
                 } else {
+                    if (isAsciiWord) {
+                        list.addView(TextView(context).apply {
+                            text = "小词典暂未收录「$clipQ」，先看看推荐词："
+                            typeface = cfg.typeface
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                            setTextColor(cfg.theme.mutedText)
+                            setPadding(dp(4), 0, dp(4), dp(6))
+                        })
+                    }
                     val start = ((offset % OfflineStudyKit.EN_DICT.size) + OfflineStudyKit.EN_DICT.size) % OfflineStudyKit.EN_DICT.size
                     List(6) { i -> OfflineStudyKit.EN_DICT[(start + i) % OfflineStudyKit.EN_DICT.size] }
                 }
@@ -500,17 +519,19 @@ class CreativePanelsRenderer(private val context: Context) {
                     ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
-                row.addView(TextView(context).apply {
-                    text = "✕"
-                    typeface = cfg.typeface
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    setTextColor(cfg.theme.mutedText)
-                    setPadding(dp(8), dp(2), dp(4), dp(2))
-                    setOnClickListener {
-                        cb.feedback()
-                        cb.onDeleteItem(item.id)
-                    }
-                })
+                if (!item.id.startsWith("sample_")) {
+                    row.addView(TextView(context).apply {
+                        text = "✕"
+                        typeface = cfg.typeface
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        setTextColor(cfg.theme.mutedText)
+                        setPadding(dp(8), dp(2), dp(4), dp(2))
+                        setOnClickListener {
+                            cb.feedback()
+                            cb.onDeleteItem(item.id)
+                        }
+                    })
+                }
                 list.addView(row)
             }
         }

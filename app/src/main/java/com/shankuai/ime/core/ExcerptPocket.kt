@@ -42,7 +42,13 @@ object ExcerptPocket {
         if (cleanText.isEmpty()) return existing
         val safeTag = if (tag in SAVE_TAGS) tag else SAVE_TAGS.first()
         val deduped = existing.filterNot { it.text == cleanText }
-        return (listOf(Item(id, safeTag, cleanText, nowMs)) + deduped).take(MAX_ITEMS)
+        var uniqueId = id
+        var suffix = 1
+        val usedIds = deduped.map { it.id }.toSet()
+        while (uniqueId in usedIds) {
+            uniqueId = "${id}_${suffix++}"
+        }
+        return (listOf(Item(uniqueId, safeTag, cleanText, nowMs)) + deduped).take(MAX_ITEMS)
     }
 
     fun remove(existing: List<Item>, id: String): List<Item> =

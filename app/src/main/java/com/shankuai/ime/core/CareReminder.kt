@@ -20,12 +20,13 @@ object CareReminder {
     )
 
     private val BIRTHDAY_RE = Regex("^(\\d{1,2})-(\\d{1,2})$")
+    private val MAX_DAYS_BY_MONTH = intArrayOf(0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
     fun normalizeBirthday(raw: String?): String {
         val m = BIRTHDAY_RE.matchEntire(raw?.trim().orEmpty()) ?: return ""
         val month = m.groupValues[1].toIntOrNull() ?: return ""
         val day = m.groupValues[2].toIntOrNull() ?: return ""
-        if (month !in 1..12 || day !in 1..31) return ""
+        if (month !in 1..12 || day !in 1..MAX_DAYS_BY_MONTH[month]) return ""
         return "%02d-%02d".format(month, day)
     }
 

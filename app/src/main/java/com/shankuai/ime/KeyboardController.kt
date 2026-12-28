@@ -137,6 +137,7 @@ class KeyboardController(
     private var excerptReviewSeed: Int = 0
     private var studyOffset: Int = 0
     private var activeSessionStartMs: Long = 0L
+    private var lastSessionActiveMs: Long = 0L
     private var idleGreetingRunnable: Runnable? = null
     private var deferredClipCheckRunnable: Runnable? = null
     private var jellyAnimator: android.animation.ValueAnimator? = null
@@ -536,9 +537,11 @@ class KeyboardController(
                 }
             }
             playJellyEntrance()
-            if (activeSessionStartMs == 0L) {
-                activeSessionStartMs = android.os.SystemClock.uptimeMillis()
+            val nowUptime = android.os.SystemClock.uptimeMillis()
+            if (activeSessionStartMs == 0L || (lastSessionActiveMs > 0L && nowUptime - lastSessionActiveMs > 15 * 60_000L)) {
+                activeSessionStartMs = nowUptime
             }
+            lastSessionActiveMs = nowUptime
             updateWeatherMode()
             if (::weatherView.isInitialized) weatherView.setActive(prefs.weatherEnabled)
             val cal = java.util.Calendar.getInstance()
@@ -846,6 +849,7 @@ class KeyboardController(
         deferredClipCheckRunnable = null
         hideMascotBubble(animated = false)
         if (::weatherView.isInitialized) weatherView.setActive(false)
+        if (activeSessionStartMs > 0L) lastSessionActiveMs = android.os.SystemClock.uptimeMillis()
         longPressFiredKey = null
         activeBackspaceView = null
         popup.dismiss()
@@ -1559,7 +1563,10 @@ class KeyboardController(
     }
 
     override fun getExcerptReviewItem(): com.shankuai.ime.core.ExcerptPocket.Item? =
-        com.shankuai.ime.core.ExcerptPocket.pickReview(loadExcerptItems(), excerptReviewSeed)
+        com.shankuai.ime.core.ExcerptPocket.pickReview(
+            com.shankuai.ime.core.ExcerptPocket.filterByTag(loadExcerptItems(), excerptActiveTag),
+            excerptReviewSeed
+        )
 
     override fun onExcerptSelectTag(tag: String) {
         excerptActiveTag = tag
@@ -1628,6 +1635,7 @@ class KeyboardController(
     }
 
     override fun onHugComplete() {
+        if (state.panelMode != InputStateMachine.PanelMode.HUG) return
         if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
         showMascotBubble("抱抱完成，一切都会慢慢变好的 🤍", autoHideMs = 2400L)
     }
