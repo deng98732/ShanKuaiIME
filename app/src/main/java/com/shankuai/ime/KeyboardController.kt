@@ -1623,6 +1623,15 @@ class KeyboardController(
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 
+    override fun onToggleHugPanel() {
+        apply(state.onToggleHugPanel())
+    }
+
+    override fun onHugComplete() {
+        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        showMascotBubble("抱抱完成，一切都会慢慢变好的 🤍", autoHideMs = 2400L)
+    }
+
     override fun onDraftLaunch(wrapInBox: Boolean) {
         val payload = draftSession.consumeForLaunch(wrapInBox)
         prefs.draftPadRaw = draftSession.serialize()

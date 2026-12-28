@@ -139,6 +139,8 @@ class KeyboardViewRenderer(
         fun getStudyClipQuery(): String = ""
         fun onStudyRotate() {}
         fun onStudyInsert(text: String) {}
+        fun onToggleHugPanel() {}
+        fun onHugComplete() {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -372,6 +374,16 @@ class KeyboardViewRenderer(
                     cfg = cfg
                 ) {
                     callbacks.onToggleStudyPanel()
+                }.also { animatedViews.add(it) }
+            )
+
+            toolsRow.addView(
+                makeToolChip(
+                    "抱抱",
+                    active = state.panelMode == InputStateMachine.PanelMode.HUG,
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleHugPanel()
                 }.also { animatedViews.add(it) }
             )
 
@@ -641,6 +653,15 @@ class KeyboardViewRenderer(
                     override fun onSelectTab(tab: InputStateMachine.StudyTab) = callbacks.onSetStudyTab(tab)
                     override fun onRotate() = callbacks.onStudyRotate()
                     override fun onInsert(text: String) = callbacks.onStudyInsert(text)
+                    override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+                    override fun feedback() = callbacks.feedback()
+                }
+            )
+            InputStateMachine.PanelMode.HUG -> creativePanels.buildHugPanel(
+                dp(keyHeightDp(cfg.heightMode) * 4 + 28),
+                cfg,
+                object : CreativePanelsRenderer.HugCallbacks {
+                    override fun onComplete() = callbacks.onHugComplete()
                     override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
                     override fun feedback() = callbacks.feedback()
                 }

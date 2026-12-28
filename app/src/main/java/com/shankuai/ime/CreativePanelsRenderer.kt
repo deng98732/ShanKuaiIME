@@ -1,5 +1,8 @@
 package com.shankuai.ime
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -15,6 +18,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.shankuai.ime.core.BreathHug
 import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.ExcerptPocket
 import com.shankuai.ime.core.InputStateMachine
@@ -107,6 +111,152 @@ class CreativePanelsRenderer(private val context: Context) {
         fun onInsert(text: String)
         fun onClose()
         fun feedback()
+    }
+
+    interface HugCallbacks {
+        fun onComplete()
+        fun onClose()
+        fun feedback()
+    }
+
+    fun buildHugPanel(
+        heightPx: Int,
+        cfg: KeyboardViewRenderer.RenderConfig,
+        cb: HugCallbacks
+    ): View {
+        var quoteSeed = 0
+        var activeAnim: ValueAnimator? = null
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)
+            setPadding(dp(10), dp(6), dp(10), dp(8))
+        }
+
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34))
+        }
+        val roundLabel = TextView(context).apply {
+            text = "🤍 30 秒呼吸抱抱 · 准备好了吗"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(cfg.theme.accent)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        head.addView(roundLabel)
+        head.addView(chip("返回", active = false, cfg = cfg) {
+            cb.feedback()
+            cb.onClose()
+        })
+        root.addView(head)
+
+        val stage = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        val circle = TextView(context).apply {
+            text = "轻点开始"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(cfg.theme.bubbleText)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(cfg.theme.bubbleBg)
+                setStroke(dp(3), cfg.theme.bubbleBorder)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96)).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        val quoteView = TextView(context).apply {
+            text = BreathHug.pickQuote(quoteSeed)
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(cfg.theme.keyText)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+
+        fun startBreathing() {
+            activeAnim?.cancel()
+            val anim = ValueAnimator.ofFloat(0f, BreathHug.TOTAL_MS.toFloat()).apply {
+                duration = BreathHug.TOTAL_MS
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener { va ->
+                    val st = BreathHug.sample((va.animatedValue as Float).toLong())
+                    circle.scaleX = st.scale
+                    circle.scaleY = st.scale
+                    circle.text = st.label
+                    roundLabel.text = if (st.isComplete) {
+                        "🤍 抱抱完成 · 感觉好一点了吗"
+                    } else {
+                        "🤍 第 ${st.round}/${BreathHug.TOTAL_ROUNDS} 轮 · ${st.label}"
+                    }
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    private var canceled = false
+                    override fun onAnimationCancel(animation: Animator) { canceled = true }
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (!canceled) cb.onComplete()
+                    }
+                })
+            }
+            activeAnim = anim
+            anim.start()
+        }
+
+        circle.setOnClickListener {
+            cb.feedback()
+            startBreathing()
+        }
+
+        stage.addView(circle)
+        stage.addView(quoteView)
+        root.addView(stage)
+
+        val btnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38))
+        }
+        fun hugBtn(label: String, weight: Float, accent: Boolean, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                typeface = if (accent) cfg.boldTypeface else cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(if (accent) cfg.theme.accentText else cfg.theme.keyText)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                background = statefulKeycap(
+                    if (accent) cfg.theme.accent else cfg.theme.keyFuncBg,
+                    if (accent) cfg.theme.accentPressed else cfg.theme.keyFuncPressed,
+                    if (accent) cfg.theme.accentLip else cfg.theme.keyFuncLip,
+                    8f
+                )
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                    marginEnd = dp(5)
+                }
+                setOnClickListener { cb.feedback(); onClick() }
+            }
+        btnRow.addView(hugBtn("换一句安慰话", 1f, accent = false) {
+            quoteSeed++
+            quoteView.text = BreathHug.pickQuote(quoteSeed)
+        })
+        btnRow.addView(hugBtn("开始 / 重来", 1.2f, accent = true) { startBreathing() })
+        root.addView(btnRow)
+
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                activeAnim?.cancel()
+                activeAnim = null
+            }
+        })
+        return root
     }
 
     fun buildStudyKitPanel(
