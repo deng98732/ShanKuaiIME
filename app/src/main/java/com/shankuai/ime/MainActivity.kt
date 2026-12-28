@@ -25,6 +25,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.shankuai.ime.core.BouncePolicy
 import com.shankuai.ime.core.CampDecor
+import com.shankuai.ime.core.CareReminder
 import com.shankuai.ime.core.MascotPet
 import com.shankuai.ime.core.MascotQuotes
 import com.shankuai.ime.core.QuickPhrases
@@ -1022,6 +1023,98 @@ class MainActivity : Activity() {
             prefs.mascotDragQuotes = it
         })
         content.addView(timingCard)
+
+        val careCard = makeCard()
+        careCard.addView(sectionTitle("温柔提醒 & 生日"))
+        careCard.addView(
+            makeSwitchRow(
+                "开启温柔提醒",
+                "熬夜、久打喝水、换季问候与生日当天轻声提醒",
+                prefs.careRemindersEnabled
+            ) { checked ->
+                prefs.careRemindersEnabled = checked
+            }
+        )
+        careCard.addView(divider())
+        careCard.addView(TextView(this).apply {
+            text = "我的生日（MM-DD，仅本地保存）"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(ink)
+            setPadding(0, dp(10), 0, dp(6))
+        })
+        val bdayRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val bdayEt = EditText(this).apply {
+            setText(prefs.careBirthdayMmDd)
+            hint = "如 08-15"
+            typeface = tf()
+            isSingleLine = true
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(ink)
+            setHintTextColor(muted)
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(bgPage)
+                setStroke(dp(1), borderCol)
+            }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+        bdayRow.addView(bdayEt)
+        bdayRow.addView(TextView(this).apply {
+            text = "清除"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(muted)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(navBg)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+            setOnClickListener {
+                prefs.careBirthdayMmDd = ""
+                bdayEt.setText("")
+                Toast.makeText(this@MainActivity, "已清除生日提醒", Toast.LENGTH_SHORT).show()
+            }
+        })
+        bdayRow.addView(TextView(this).apply {
+            text = "保存"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(cardBg)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(accent)
+            }
+            setOnClickListener {
+                val raw = bdayEt.text?.toString().orEmpty().trim()
+                if (raw.isEmpty()) {
+                    prefs.careBirthdayMmDd = ""
+                    Toast.makeText(this@MainActivity, "已清除生日提醒", Toast.LENGTH_SHORT).show()
+                } else {
+                    val norm = CareReminder.normalizeBirthday(raw)
+                    if (norm.isEmpty()) {
+                        Toast.makeText(this@MainActivity, "请输入 MM-DD 格式（如 08-15）", Toast.LENGTH_SHORT).show()
+                    } else {
+                        prefs.careBirthdayMmDd = norm
+                        bdayEt.setText(norm)
+                        Toast.makeText(this@MainActivity, "已保存生日：$norm", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        })
+        careCard.addView(bdayRow)
+        content.addView(careCard)
 
         val quotesCard = makeCard()
         quotesCard.addView(sectionTitle("喜 / 怒 / 哀 / 乐 自定义语录（每行一条）"))
