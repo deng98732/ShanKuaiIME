@@ -134,6 +134,7 @@ class KeyboardController(
     private var dismissedClipText: String? = null
     private var fortuneOffset: Int = 0
     private var idleGreetingRunnable: Runnable? = null
+    private var deferredClipCheckRunnable: Runnable? = null
     private var jellyAnimator: android.animation.ValueAnimator? = null
 
     private var isToolbarExpanded = false
@@ -257,6 +258,9 @@ class KeyboardController(
             }
             clipboardHistory.record(txt)
             if (::rootLayout.isInitialized && !isToolbarExpanded && !state.hasComposing) {
+                if (getSmartClipSuggestion() != null) {
+                    hideMascotBubble(animated = false)
+                }
                 applyRender(InputStateMachine.RenderScope.TOP_BAR)
             }
         } catch (_: Throwable) {
@@ -508,6 +512,15 @@ class KeyboardController(
         lastInputFieldSignature = fieldSig
         apply(startOut)
         captureCurrentClip()
+        // Android 10+ may deny getPrimaryClip() until the IME window gains focus;
+        // re-check once after window show so freshly copied OTPs/phones/calcs appear reliably.
+        deferredClipCheckRunnable?.let { handler.removeCallbacks(it) }
+        val clipRetry = Runnable {
+            deferredClipCheckRunnable = null
+            captureCurrentClip()
+        }
+        deferredClipCheckRunnable = clipRetry
+        handler.postDelayed(clipRetry, 260L)
         if (::rootLayout.isInitialized) {
             val newKey = currentAppearanceKey()
             if (lastAppearanceKey != newKey) {
@@ -757,6 +770,10 @@ class KeyboardController(
         apply(state.onFinishInput())
     }
 
+    fun onWindowShown() {
+        captureCurrentClip()
+    }
+
     fun onWindowHidden() {
         cancelAllTransient()
     }
@@ -789,6 +806,8 @@ class KeyboardController(
         handler.removeCallbacks(hideBubbleRunnable)
         idleGreetingRunnable?.let { handler.removeCallbacks(it) }
         idleGreetingRunnable = null
+        deferredClipCheckRunnable?.let { handler.removeCallbacks(it) }
+        deferredClipCheckRunnable = null
         hideMascotBubble(animated = false)
         if (::weatherView.isInitialized) weatherView.setActive(false)
         longPressFiredKey = null
@@ -805,6 +824,8 @@ class KeyboardController(
             !state.hasComposing &&
             state.nextWordSuggestions.isEmpty() &&
             state.panelMode == InputStateMachine.PanelMode.ALPHA &&
+            getSmartClipSuggestion() == null &&
+            getDueMailCount() == 0 &&
             mascotBubble.isAttachedToWindow
     }
 

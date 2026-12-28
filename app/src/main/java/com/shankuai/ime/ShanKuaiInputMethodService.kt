@@ -57,6 +57,13 @@ class ShanKuaiInputMethodService : InputMethodService(), KeyboardController.List
         super.onFinishInputView(finishingInput)
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        if (::controller.isInitialized) {
+            controller.onWindowShown()
+        }
+    }
+
     override fun onWindowHidden() {
         controller.onWindowHidden()
         super.onWindowHidden()

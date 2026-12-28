@@ -396,48 +396,9 @@ class KeyboardViewRenderer(
                 }
             }
         } else {
-            val dueCount = callbacks.getDueMailCount()
             val smart = callbacks.getSmartClipSuggestion()
-            if (dueCount > 0) {
-                val mailPill = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(10), dp(4), dp(6), dp(4))
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(99).toFloat()
-                        setColor(theme.bubbleBg)
-                        setStroke(dp(1), theme.bubbleBorder)
-                    }
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        dp(32)
-                    )
-                    setOnClickListener {
-                        callbacks.feedback()
-                        callbacks.onToggleMailboxPanel()
-                    }
-                }
-                mailPill.addView(TextView(context).apply {
-                    text = "✉️ 收到 $dueCount 封时光来信"
-                    typeface = cfg.boldTypeface
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setTextColor(theme.bubbleText)
-                    setPadding(0, 0, dp(6), 0)
-                })
-                mailPill.addView(TextView(context).apply {
-                    text = "拆开"
-                    typeface = cfg.boldTypeface
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                    setTextColor(theme.accentText)
-                    setPadding(dp(8), dp(2), dp(8), dp(2))
-                    background = roundedBg(theme.bubbleBorder, 99f)
-                })
-                row.addView(mailPill)
-                row.addView(View(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                })
-            } else if (smart != null) {
+            val dueCount = callbacks.getDueMailCount()
+            if (smart != null) {
                 val pill = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -480,6 +441,45 @@ class KeyboardViewRenderer(
                 })
                 row.addView(makeIconChip("✕", cfg = cfg, isLast = true) {
                     callbacks.onSmartClipDismiss(smart.sourceText)
+                })
+            } else if (dueCount > 0) {
+                val mailPill = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(4), dp(6), dp(4))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(99).toFloat()
+                        setColor(theme.bubbleBg)
+                        setStroke(dp(1), theme.bubbleBorder)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        dp(32)
+                    )
+                    setOnClickListener {
+                        callbacks.feedback()
+                        callbacks.onToggleMailboxPanel()
+                    }
+                }
+                mailPill.addView(TextView(context).apply {
+                    text = "✉️ 收到 $dueCount 封时光来信"
+                    typeface = cfg.boldTypeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(theme.bubbleText)
+                    setPadding(0, 0, dp(6), 0)
+                })
+                mailPill.addView(TextView(context).apply {
+                    text = "拆开"
+                    typeface = cfg.boldTypeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setTextColor(theme.accentText)
+                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                    background = roundedBg(theme.bubbleBorder, 99f)
+                })
+                row.addView(mailPill)
+                row.addView(View(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 })
             } else {
                 // Collapsed minimal state: keep clean open bar beside the mascot trigger
