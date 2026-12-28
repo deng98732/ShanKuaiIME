@@ -133,6 +133,12 @@ class KeyboardViewRenderer(
         fun onExcerptNextReview() {}
         fun onExcerptInsertItem(text: String) {}
         fun onExcerptDeleteItem(id: String) {}
+        fun onToggleStudyPanel() {}
+        fun onSetStudyTab(tab: InputStateMachine.StudyTab) {}
+        fun getStudyOffset(): Int = 0
+        fun getStudyClipQuery(): String = ""
+        fun onStudyRotate() {}
+        fun onStudyInsert(text: String) {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -356,6 +362,16 @@ class KeyboardViewRenderer(
                     cfg = cfg
                 ) {
                     callbacks.onToggleExcerptPanel()
+                }.also { animatedViews.add(it) }
+            )
+
+            toolsRow.addView(
+                makeToolChip(
+                    "锦囊",
+                    active = state.panelMode == InputStateMachine.PanelMode.STUDY,
+                    cfg = cfg
+                ) {
+                    callbacks.onToggleStudyPanel()
                 }.also { animatedViews.add(it) }
             )
 
@@ -611,6 +627,20 @@ class KeyboardViewRenderer(
                     override fun onNextReview() = callbacks.onExcerptNextReview()
                     override fun onInsertItem(text: String) = callbacks.onExcerptInsertItem(text)
                     override fun onDeleteItem(id: String) = callbacks.onExcerptDeleteItem(id)
+                    override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
+                    override fun feedback() = callbacks.feedback()
+                }
+            )
+            InputStateMachine.PanelMode.STUDY -> creativePanels.buildStudyKitPanel(
+                dp(keyHeightDp(cfg.heightMode) * 4 + 28),
+                cfg,
+                object : CreativePanelsRenderer.StudyCallbacks {
+                    override fun getActiveTab() = state.studyTab
+                    override fun getOffset() = callbacks.getStudyOffset()
+                    override fun getClipQuery() = callbacks.getStudyClipQuery()
+                    override fun onSelectTab(tab: InputStateMachine.StudyTab) = callbacks.onSetStudyTab(tab)
+                    override fun onRotate() = callbacks.onStudyRotate()
+                    override fun onInsert(text: String) = callbacks.onStudyInsert(text)
                     override fun onClose() = callbacks.onSetPanelMode(InputStateMachine.PanelMode.ALPHA)
                     override fun feedback() = callbacks.feedback()
                 }

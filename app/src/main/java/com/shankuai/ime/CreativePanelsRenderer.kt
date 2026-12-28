@@ -17,6 +17,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.ExcerptPocket
+import com.shankuai.ime.core.InputStateMachine
+import com.shankuai.ime.core.OfflineStudyKit
 import com.shankuai.ime.core.TextMagicWand
 import com.shankuai.ime.core.TimeMailbox
 import com.shankuai.ime.core.TypingReceipt
@@ -94,6 +96,125 @@ class CreativePanelsRenderer(private val context: Context) {
         fun onDeleteItem(id: String)
         fun onClose()
         fun feedback()
+    }
+
+    interface StudyCallbacks {
+        fun getActiveTab(): InputStateMachine.StudyTab
+        fun getOffset(): Int
+        fun getClipQuery(): String
+        fun onSelectTab(tab: InputStateMachine.StudyTab)
+        fun onRotate()
+        fun onInsert(text: String)
+        fun onClose()
+        fun feedback()
+    }
+
+    fun buildStudyKitPanel(
+        heightPx: Int,
+        cfg: KeyboardViewRenderer.RenderConfig,
+        cb: StudyCallbacks
+    ): View {
+        val tab = cb.getActiveTab()
+        val offset = cb.getOffset()
+        val clipQ = cb.getClipQuery()
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply {
+                bottomMargin = dp(6)
+            }
+        }
+        listOf(
+            InputStateMachine.StudyTab.DICT to "查词",
+            InputStateMachine.StudyTab.IDIOM to "成语",
+            InputStateMachine.StudyTab.POEM to "诗句金句"
+        ).forEach { (t, label) ->
+            head.addView(chip(label, active = tab == t, cfg = cfg) {
+                cb.feedback()
+                cb.onSelectTab(t)
+            })
+        }
+        head.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        head.addView(chip("换一组", active = false, cfg = cfg) {
+            cb.feedback()
+            cb.onRotate()
+        })
+        head.addView(chip("返回", active = false, cfg = cfg) {
+            cb.feedback()
+            cb.onClose()
+        })
+        root.addView(head)
+
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+        fun addStudyCard(title: String, body: String, insertText: String) {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(8), dp(11), dp(9))
+                background = statefulKeycap(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 9f)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(6)
+                }
+                setOnClickListener {
+                    cb.feedback()
+                    cb.onInsert(insertText)
+                }
+            }
+            card.addView(TextView(context).apply {
+                text = title
+                typeface = cfg.boldTypeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(cfg.theme.accent)
+                setPadding(0, 0, 0, dp(2))
+            })
+            card.addView(TextView(context).apply {
+                text = body
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(cfg.theme.keyText)
+            })
+            list.addView(card)
+        }
+
+        when (tab) {
+            InputStateMachine.StudyTab.DICT -> {
+                val matches = if (clipQ.isNotEmpty() && clipQ.all { it in 'a'..'z' || it in 'A'..'Z' }) {
+                    OfflineStudyKit.lookupEnglish(clipQ, limit = 6)
+                } else {
+                    val start = ((offset % OfflineStudyKit.EN_DICT.size) + OfflineStudyKit.EN_DICT.size) % OfflineStudyKit.EN_DICT.size
+                    List(6) { i -> OfflineStudyKit.EN_DICT[(start + i) % OfflineStudyKit.EN_DICT.size] }
+                }
+                matches.forEach { e ->
+                    addStudyCard("${e.word}  ${e.pos}", e.meaning, "${e.word}（${e.meaning}）")
+                }
+            }
+            InputStateMachine.StudyTab.IDIOM -> {
+                val start = ((offset % OfflineStudyKit.IDIOMS.size) + OfflineStudyKit.IDIOMS.size) % OfflineStudyKit.IDIOMS.size
+                List(6) { i -> OfflineStudyKit.IDIOMS[(start + i) % OfflineStudyKit.IDIOMS.size] }.forEach { e ->
+                    addStudyCard("${e.idiom}  [${e.pinyin}]", e.meaning, e.idiom)
+                }
+            }
+            InputStateMachine.StudyTab.POEM -> {
+                OfflineStudyKit.pickPoems(offset, 3).forEach { p ->
+                    addStudyCard("古诗 · ${p.author}", p.text, p.text)
+                }
+                OfflineStudyKit.pickQuotes(offset, 3).forEach { q ->
+                    addStudyCard("金句 · ${q.author}", q.text, q.text)
+                }
+            }
+        }
+        scroll.addView(list)
+        root.addView(scroll)
+        return root
     }
 
     fun buildExcerptPanel(

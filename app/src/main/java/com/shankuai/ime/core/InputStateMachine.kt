@@ -11,7 +11,8 @@ class InputStateMachine(
     initialEnglish: Boolean = false,
     private val quickPhrasesProvider: () -> String = { "" }
 ) {
-    enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES, EDIT, RPG, BOMB, DRAFT, MAGIC, RECEIPT, MAILBOX, EXCERPT }
+    enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES, EDIT, RPG, BOMB, DRAFT, MAGIC, RECEIPT, MAILBOX, EXCERPT, STUDY }
+    enum class StudyTab { DICT, IDIOM, POEM }
     enum class EmojiTab { EMOJI, KAOMOJI }
     enum class RpgTab { BOX, BAR, MOOD }
     enum class EditAction { SELECT_ALL, COPY, CUT, PASTE, LINE_START, LINE_END }
@@ -49,6 +50,8 @@ class InputStateMachine(
     var rpgTab: RpgTab = RpgTab.BOX
         private set
     var rpgBarPercent: Int = 80
+        private set
+    var studyTab: StudyTab = StudyTab.DICT
         private set
     var symbolsPage: Int = 0
         private set
@@ -357,6 +360,18 @@ class InputStateMachine(
         panelMode = if (panelMode == PanelMode.EXCERPT) PanelMode.ALPHA else PanelMode.EXCERPT
         isCandidatesExpanded = false
         return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onToggleStudyPanel(): Output {
+        panelMode = if (panelMode == PanelMode.STUDY) PanelMode.ALPHA else PanelMode.STUDY
+        isCandidatesExpanded = false
+        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    }
+
+    fun onSetStudyTab(tab: StudyTab): Output {
+        if (studyTab == tab) return Output()
+        studyTab = tab
+        return Output(render = RenderScope.BODY)
     }
 
     fun onSetRpgTab(tab: RpgTab): Output {

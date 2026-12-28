@@ -135,6 +135,7 @@ class KeyboardController(
     private var fortuneOffset: Int = 0
     private var excerptActiveTag: String = com.shankuai.ime.core.ExcerptPocket.TAG_ALL
     private var excerptReviewSeed: Int = 0
+    private var studyOffset: Int = 0
     private var idleGreetingRunnable: Runnable? = null
     private var deferredClipCheckRunnable: Runnable? = null
     private var jellyAnimator: android.animation.ValueAnimator? = null
@@ -1563,6 +1564,30 @@ class KeyboardController(
         val next = com.shankuai.ime.core.ExcerptPocket.remove(current, id)
         prefs.excerptPocketRaw = com.shankuai.ime.core.ExcerptPocket.serialize(next)
         applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onToggleStudyPanel() {
+        apply(state.onToggleStudyPanel())
+    }
+
+    override fun onSetStudyTab(tab: InputStateMachine.StudyTab) {
+        apply(state.onSetStudyTab(tab))
+    }
+
+    override fun getStudyOffset(): Int = studyOffset
+
+    override fun getStudyClipQuery(): String =
+        clipboardHistory.items().firstOrNull()?.trim().orEmpty()
+
+    override fun onStudyRotate() {
+        studyOffset += 3
+        applyRender(InputStateMachine.RenderScope.BODY)
+    }
+
+    override fun onStudyInsert(text: String) {
+        commitOrDraft(text)
+        awardMascotXp(1)
+        apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
     }
 
     override fun onDraftLaunch(wrapInBox: Boolean) {

@@ -94,6 +94,7 @@ object CommandEngine {
                 }
                 else -> {
                     out.addAll(RpgTextArt.evaluateSlashCommand(cmd, raw.length))
+                    out.addAll(OfflineStudyKit.evaluateSlashCommand(cmd, raw.length))
                 }
             }
             out.add(Candidate(raw, raw.length, -10.0))
