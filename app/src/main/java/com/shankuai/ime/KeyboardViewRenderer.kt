@@ -164,7 +164,8 @@ class KeyboardViewRenderer(
         val boldTypeface: Typeface,
         val isBold: Boolean,
         val heightMode: String,
-        val showHintDigits: Boolean
+        val showHintDigits: Boolean,
+        val showExtraTools: Boolean = false
     )
 
     /**
@@ -296,15 +297,17 @@ class KeyboardViewRenderer(
                 }.also { animatedViews.add(it) }
             )
 
-            toolsRow.addView(
-                makeToolChip(
-                    "框/条",
-                    active = state.panelMode == InputStateMachine.PanelMode.RPG,
-                    cfg = cfg
-                ) {
-                    callbacks.onToggleRpgPanel()
-                }.also { animatedViews.add(it) }
-            )
+            if (cfg.showExtraTools) {
+                toolsRow.addView(
+                    makeToolChip(
+                        "框/条",
+                        active = state.panelMode == InputStateMachine.PanelMode.RPG,
+                        cfg = cfg
+                    ) {
+                        callbacks.onToggleRpgPanel()
+                    }.also { animatedViews.add(it) }
+                )
+            }
 
             toolsRow.addView(
                 makeToolChip(
@@ -326,66 +329,68 @@ class KeyboardViewRenderer(
                 }.also { animatedViews.add(it) }
             )
 
-            toolsRow.addView(
-                makeToolChip(
-                    "魔棒",
-                    active = state.panelMode == InputStateMachine.PanelMode.MAGIC,
-                    cfg = cfg
-                ) {
-                    callbacks.onToggleMagicPanel()
-                }.also { animatedViews.add(it) }
-            )
+            if (cfg.showExtraTools) {
+                toolsRow.addView(
+                    makeToolChip(
+                        "魔棒",
+                        active = state.panelMode == InputStateMachine.PanelMode.MAGIC,
+                        cfg = cfg
+                    ) {
+                        callbacks.onToggleMagicPanel()
+                    }.also { animatedViews.add(it) }
+                )
 
-            toolsRow.addView(
-                makeToolChip(
-                    "小票",
-                    active = state.panelMode == InputStateMachine.PanelMode.RECEIPT,
-                    cfg = cfg
-                ) {
-                    callbacks.onToggleReceiptPanel()
-                }.also { animatedViews.add(it) }
-            )
+                toolsRow.addView(
+                    makeToolChip(
+                        "小票",
+                        active = state.panelMode == InputStateMachine.PanelMode.RECEIPT,
+                        cfg = cfg
+                    ) {
+                        callbacks.onToggleReceiptPanel()
+                    }.also { animatedViews.add(it) }
+                )
 
-            val dueCount = callbacks.getDueMailCount()
-            toolsRow.addView(
-                makeToolChip(
-                    if (dueCount > 0) "信箱 $dueCount" else "信箱",
-                    active = state.panelMode == InputStateMachine.PanelMode.MAILBOX || dueCount > 0,
-                    cfg = cfg
-                ) {
-                    callbacks.onToggleMailboxPanel()
-                }.also { animatedViews.add(it) }
-            )
+                val dueCount = callbacks.getDueMailCount()
+                toolsRow.addView(
+                    makeToolChip(
+                        if (dueCount > 0) "信箱 $dueCount" else "信箱",
+                        active = state.panelMode == InputStateMachine.PanelMode.MAILBOX || dueCount > 0,
+                        cfg = cfg
+                    ) {
+                        callbacks.onToggleMailboxPanel()
+                    }.also { animatedViews.add(it) }
+                )
 
-            toolsRow.addView(
-                makeToolChip(
-                    "摘抄",
-                    active = state.panelMode == InputStateMachine.PanelMode.EXCERPT,
-                    cfg = cfg
-                ) {
-                    callbacks.onToggleExcerptPanel()
-                }.also { animatedViews.add(it) }
-            )
+                toolsRow.addView(
+                    makeToolChip(
+                        "摘抄",
+                        active = state.panelMode == InputStateMachine.PanelMode.EXCERPT,
+                        cfg = cfg
+                    ) {
+                        callbacks.onToggleExcerptPanel()
+                    }.also { animatedViews.add(it) }
+                )
 
-            toolsRow.addView(
-                makeToolChip(
-                    "锦囊",
-                    active = state.panelMode == InputStateMachine.PanelMode.STUDY,
-                    cfg = cfg
-                ) {
-                    callbacks.onToggleStudyPanel()
-                }.also { animatedViews.add(it) }
-            )
+                toolsRow.addView(
+                    makeToolChip(
+                        "锦囊",
+                        active = state.panelMode == InputStateMachine.PanelMode.STUDY,
+                        cfg = cfg
+                    ) {
+                        callbacks.onToggleStudyPanel()
+                    }.also { animatedViews.add(it) }
+                )
 
-            toolsRow.addView(
-                makeToolChip(
-                    "抱抱",
-                    active = state.panelMode == InputStateMachine.PanelMode.HUG,
-                    cfg = cfg
-                ) {
-                    callbacks.onToggleHugPanel()
-                }.also { animatedViews.add(it) }
-            )
+                toolsRow.addView(
+                    makeToolChip(
+                        "抱抱",
+                        active = state.panelMode == InputStateMachine.PanelMode.HUG,
+                        cfg = cfg
+                    ) {
+                        callbacks.onToggleHugPanel()
+                    }.also { animatedViews.add(it) }
+                )
+            }
 
             toolsRow.addView(
                 makeToolChip(
@@ -491,7 +496,7 @@ class KeyboardViewRenderer(
                 row.addView(makeIconChip("✕", cfg = cfg, isLast = true) {
                     callbacks.onSmartClipDismiss(smart.sourceText)
                 })
-            } else if (dueCount > 0) {
+            } else if (cfg.showExtraTools && dueCount > 0) {
                 val mailPill = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL

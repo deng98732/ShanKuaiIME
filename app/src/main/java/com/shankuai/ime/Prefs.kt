@@ -51,8 +51,12 @@ class Prefs(context: Context) : WordFreqStore {
         set(value) = sp.edit().putString(KEY_EXCERPT_POCKET, value).apply()
 
     var careRemindersEnabled: Boolean
-        get() = sp.getBoolean(KEY_CARE_ENABLED, true)
+        get() = sp.getBoolean(KEY_CARE_ENABLED, false)
         set(value) = sp.edit().putBoolean(KEY_CARE_ENABLED, value).apply()
+
+    var extraToolsEnabled: Boolean
+        get() = sp.getBoolean(KEY_EXTRA_TOOLS, false)
+        set(value) = sp.edit().putBoolean(KEY_EXTRA_TOOLS, value).apply()
 
     var careBirthdayMmDd: String
         get() = sp.getString(KEY_CARE_BIRTHDAY, "").orEmpty()
@@ -245,6 +249,7 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_TIME_MAILBOX = "time_mailbox_letters"
         const val KEY_EXCERPT_POCKET = "excerpt_pocket_items"
         const val KEY_CARE_ENABLED = "care_reminders_enabled"
+        const val KEY_EXTRA_TOOLS = "extra_tools_enabled"
         const val KEY_CARE_BIRTHDAY = "care_birthday_mmdd"
         const val KEY_CARE_SHOWN_KEYS = "care_shown_keys_today"
         const val KEY_EN_DEFAULT = "en_default"

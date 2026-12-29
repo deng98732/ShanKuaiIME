@@ -278,7 +278,8 @@ class KeyboardController(
         boldTypeface = FontManager.bold(context),
         isBold = prefs.isBold,
         heightMode = prefs.heightMode,
-        showHintDigits = prefs.showHintDigits
+        showHintDigits = prefs.showHintDigits,
+        showExtraTools = prefs.extraToolsEnabled
     )
 
     fun createView(): View {

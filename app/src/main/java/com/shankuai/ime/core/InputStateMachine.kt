@@ -195,23 +195,7 @@ class InputStateMachine(
         rawPinyin.insert(insertPos, lower)
         composingCursor = insertPos + lower.length
         val raw = rawPinyin.toString()
-        if (CommandEngine.isCommandPrefix(raw)) {
-            preedit = raw
-            currentCandidates = CommandEngine.evaluateCommand(raw)
-        } else {
-            val qr = engine.query(raw, limit = 48)
-            preedit = qr.preedit
-            val phraseHits = QuickPhrases.matchByCode(quickPhrasesProvider(), raw)
-                .mapIndexed { idx, txt -> Candidate(txt, raw.length, 980.0 - idx) }
-            val bonus = CommandEngine.bonusCandidatesForPinyin(raw) + phraseHits
-            currentCandidates = RpgTextArt.injectMoodExtra(
-                if (bonus.isEmpty()) {
-                    qr.candidates
-                } else {
-                    (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(48)
-                }
-            )
-        }
+        refreshCandidatesForRaw(raw, limit = 48, includeMoodExtra = true)
         awaitingComposingAck = true
         val scope = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR
         return Output(listOf(Effect.SetComposing(editorComposingText(raw))), scope)
@@ -251,19 +235,7 @@ class InputStateMachine(
                 )
             } else {
                 val raw = rawPinyin.toString()
-                if (CommandEngine.isCommandPrefix(raw)) {
-                    preedit = raw
-                    currentCandidates = CommandEngine.evaluateCommand(raw)
-                } else {
-                    val qr = engine.query(raw, limit = 48)
-                    preedit = qr.preedit
-                    val bonus = CommandEngine.bonusCandidatesForPinyin(raw)
-                    currentCandidates = if (bonus.isEmpty()) {
-                        qr.candidates
-                    } else {
-                        (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(48)
-                    }
-                }
+                refreshCandidatesForRaw(raw, limit = 48)
                 awaitingComposingAck = true
                 val scope = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR
                 return Output(listOf(Effect.SetComposing(editorComposingText(raw))), scope)
@@ -308,71 +280,17 @@ class InputStateMachine(
         return Output(effects = emptyList(), render = RenderScope.TOP_BAR)
     }
 
-    fun onTogglePhrasesPanel(): Output {
-        panelMode = if (panelMode == PanelMode.PHRASES) PanelMode.ALPHA else PanelMode.PHRASES
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleEditPanel(): Output {
-        panelMode = if (panelMode == PanelMode.EDIT) PanelMode.ALPHA else PanelMode.EDIT
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleRpgPanel(): Output {
-        panelMode = if (panelMode == PanelMode.RPG) PanelMode.ALPHA else PanelMode.RPG
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleBombPanel(): Output {
-        panelMode = if (panelMode == PanelMode.BOMB) PanelMode.ALPHA else PanelMode.BOMB
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleDraftPanel(): Output {
-        panelMode = if (panelMode == PanelMode.DRAFT) PanelMode.ALPHA else PanelMode.DRAFT
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleMagicPanel(): Output {
-        panelMode = if (panelMode == PanelMode.MAGIC) PanelMode.ALPHA else PanelMode.MAGIC
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleReceiptPanel(): Output {
-        panelMode = if (panelMode == PanelMode.RECEIPT) PanelMode.ALPHA else PanelMode.RECEIPT
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleMailboxPanel(): Output {
-        panelMode = if (panelMode == PanelMode.MAILBOX) PanelMode.ALPHA else PanelMode.MAILBOX
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleExcerptPanel(): Output {
-        panelMode = if (panelMode == PanelMode.EXCERPT) PanelMode.ALPHA else PanelMode.EXCERPT
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleStudyPanel(): Output {
-        panelMode = if (panelMode == PanelMode.STUDY) PanelMode.ALPHA else PanelMode.STUDY
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
-
-    fun onToggleHugPanel(): Output {
-        panelMode = if (panelMode == PanelMode.HUG) PanelMode.ALPHA else PanelMode.HUG
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
-    }
+    fun onTogglePhrasesPanel(): Output = togglePanel(PanelMode.PHRASES)
+    fun onToggleEditPanel(): Output = togglePanel(PanelMode.EDIT)
+    fun onToggleRpgPanel(): Output = togglePanel(PanelMode.RPG)
+    fun onToggleBombPanel(): Output = togglePanel(PanelMode.BOMB)
+    fun onToggleDraftPanel(): Output = togglePanel(PanelMode.DRAFT)
+    fun onToggleMagicPanel(): Output = togglePanel(PanelMode.MAGIC)
+    fun onToggleReceiptPanel(): Output = togglePanel(PanelMode.RECEIPT)
+    fun onToggleMailboxPanel(): Output = togglePanel(PanelMode.MAILBOX)
+    fun onToggleExcerptPanel(): Output = togglePanel(PanelMode.EXCERPT)
+    fun onToggleStudyPanel(): Output = togglePanel(PanelMode.STUDY)
+    fun onToggleHugPanel(): Output = togglePanel(PanelMode.HUG)
 
     fun onSetStudyTab(tab: StudyTab): Output {
         if (studyTab == tab) return Output()
@@ -474,9 +392,7 @@ class InputStateMachine(
             Output(effects, if (wasExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
         } else {
             val raw = rawPinyin.toString()
-            val qr = engine.query(raw, limit = 48)
-            preedit = qr.preedit
-            currentCandidates = qr.candidates
+            refreshCandidatesForRaw(raw, limit = 48)
             awaitingComposingAck = true
             effects += Effect.SetComposing(editorComposingText(raw))
             Output(effects, if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
@@ -506,15 +422,7 @@ class InputStateMachine(
         isCandidatesExpanded = !isCandidatesExpanded
         val raw = rawPinyin.toString()
         if (!CommandEngine.isCommandPrefix(raw)) {
-            val limit = if (isCandidatesExpanded) 160 else 48
-            val qr = engine.query(raw, limit = limit)
-            preedit = qr.preedit
-            val bonus = CommandEngine.bonusCandidatesForPinyin(raw)
-            currentCandidates = if (bonus.isEmpty()) {
-                qr.candidates
-            } else {
-                (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(limit)
-            }
+            refreshCandidatesForRaw(raw, limit = if (isCandidatesExpanded) 160 else 48)
         }
         return Output(render = RenderScope.ALL)
     }
@@ -526,15 +434,7 @@ class InputStateMachine(
         if (rawPinyin.isNotEmpty()) {
             val raw = rawPinyin.toString()
             if (!CommandEngine.isCommandPrefix(raw)) {
-                val limit = if (isCandidatesExpanded) 160 else 48
-                val qr = engine.query(raw, limit = limit)
-                preedit = qr.preedit
-                val bonus = CommandEngine.bonusCandidatesForPinyin(raw)
-                currentCandidates = if (bonus.isEmpty()) {
-                    qr.candidates
-                } else {
-                    (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(limit)
-                }
+                refreshCandidatesForRaw(raw, limit = if (isCandidatesExpanded) 160 else 48)
             }
         }
         return Output(render = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
@@ -582,16 +482,33 @@ class InputStateMachine(
         return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
     }
 
-    fun onToggleEmojiPanel(): Output {
-        panelMode = if (panelMode == PanelMode.EMOJI) PanelMode.ALPHA else PanelMode.EMOJI
+    fun onToggleEmojiPanel(): Output = togglePanel(PanelMode.EMOJI)
+
+    fun onToggleClipboardPanel(): Output = togglePanel(PanelMode.CLIPBOARD)
+
+    private fun togglePanel(target: PanelMode): Output {
+        panelMode = if (panelMode == target) PanelMode.ALPHA else target
         isCandidatesExpanded = false
         return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
     }
 
-    fun onToggleClipboardPanel(): Output {
-        panelMode = if (panelMode == PanelMode.CLIPBOARD) PanelMode.ALPHA else PanelMode.CLIPBOARD
-        isCandidatesExpanded = false
-        return Output(listOf(Effect.CancelTimers), RenderScope.ALL)
+    private fun refreshCandidatesForRaw(raw: String, limit: Int, includeMoodExtra: Boolean = false) {
+        if (CommandEngine.isCommandPrefix(raw)) {
+            preedit = raw
+            currentCandidates = CommandEngine.evaluateCommand(raw)
+            return
+        }
+        val qr = engine.query(raw, limit = limit)
+        preedit = qr.preedit
+        val phraseHits = QuickPhrases.matchByCode(quickPhrasesProvider(), raw)
+            .mapIndexed { idx, txt -> Candidate(txt, raw.length, 980.0 - idx) }
+        val bonus = CommandEngine.bonusCandidatesForPinyin(raw) + phraseHits
+        val merged = if (bonus.isEmpty()) {
+            qr.candidates
+        } else {
+            (qr.candidates + bonus).sortedByDescending { it.score }.distinctBy { it.text }.take(limit)
+        }
+        currentCandidates = if (includeMoodExtra) RpgTextArt.injectMoodExtra(merged) else merged
     }
 
     fun onSetEmojiTab(tab: EmojiTab): Output {

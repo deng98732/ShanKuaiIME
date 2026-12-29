@@ -202,7 +202,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        Tab.values().forEach { tab ->
+        Tab.values()
+            .filter { prefs.extraToolsEnabled || it != Tab.SUMMIT }
+            .forEach { tab ->
             val selected = tab == currentTab
             navRow.addView(TextView(this).apply {
                 text = tab.label
@@ -577,6 +579,23 @@ class MainActivity : Activity() {
             })
         })
         content.addView(bounceCard)
+
+        val leanCard = makeCard()
+        leanCard.addView(sectionTitle("精简模式"))
+        leanCard.addView(
+            makeSwitchRow(
+                "显示拓展工具箱",
+                "默认隐藏框/条、魔棒、小票、信箱、摘抄、锦囊、抱抱及登顶小游戏，先体验纯净输入法；随时可重新开启。",
+                prefs.extraToolsEnabled
+            ) { checked ->
+                prefs.extraToolsEnabled = checked
+                if (!checked && currentTab == Tab.SUMMIT) {
+                    currentTab = Tab.HOME
+                }
+                buildUi()
+            }
+        )
+        content.addView(leanCard)
     }
 
     private fun buildSummitTab(content: LinearLayout) {
