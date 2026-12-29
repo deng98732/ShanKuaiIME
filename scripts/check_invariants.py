@@ -264,6 +264,10 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
             errors.append(
                 "[soundpool-lifecycle] KeyboardController.kt: CalmKeySound must call calmSound.release() in onDestroy()."
             )
+        if "sendGlowAnim" in ctext and "sendGlowAnim?.cancel()" not in ctext:
+            errors.append(
+                "[warm-glow-lifecycle] KeyboardController.kt: sendGlowAnim must be cancelled in cancelAllTransient()."
+            )
 
     engine = root / "app/src/main/java/com/shankuai/ime/core/PinyinEngine.kt"
     if engine.is_file():

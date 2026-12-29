@@ -120,6 +120,10 @@ class KeyboardController(
     private lateinit var mascotView: MascotView
     private lateinit var weatherView: WeatherBackdropView
     private lateinit var bodyContainer: FrameLayout
+    private lateinit var sendGlowBar: View
+    private var sendGlowAnim: android.animation.ValueAnimator? = null
+    private var lastTeaOfferedMs: Long = 0L
+    private var lastSeasonalShownKey: String = ""
 
     private data class AppearanceKey(
         val themeMode: String,
@@ -457,6 +461,21 @@ class KeyboardController(
         rootLayout.addView(topBarWrapper)
         rootLayout.addView(topBarDividerBottom)
         rootLayout.addView(bodyHost)
+        sendGlowBar = View(context).apply {
+            alpha = 0f
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(2).toFloat()
+                setColor(theme.accent)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(3)
+            ).apply {
+                setMargins(dp(18), dp(2), dp(18), 0)
+            }
+        }
+        rootLayout.addView(sendGlowBar)
 
         lastAppearanceKey = currentAppearanceKey()
         listener.onBackgroundColorChanged(theme.bgTray)
@@ -504,6 +523,13 @@ class KeyboardController(
         topBarDividerTop.setBackgroundColor(theme.barDivider)
         topBarDividerBottom.setBackgroundColor(theme.barDivider)
         applyBubbleTheme()
+        if (::sendGlowBar.isInitialized) {
+            sendGlowBar.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(2).toFloat()
+                setColor(theme.accent)
+            }
+        }
         if (::weatherView.isInitialized) {
             weatherView.applyTheme(theme)
             weatherView.setActive(prefs.weatherEnabled)
@@ -837,11 +863,31 @@ class KeyboardController(
         }
     }
 
+    private fun playSendWarmGlow() {
+        if (!::sendGlowBar.isInitialized) return
+        sendGlowAnim?.cancel()
+        sendGlowAnim = android.animation.ValueAnimator.ofFloat(0f, 0.58f, 0f).apply {
+            duration = 420L
+            addUpdateListener { anim ->
+                sendGlowBar.alpha = anim.animatedValue as Float
+            }
+            start()
+        }
+    }
+
     private fun pickIdleGreetingOrCareReminder(cal: java.util.Calendar, hour: Int): String {
+        val month = cal.get(java.util.Calendar.MONTH) + 1
+        val day = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        val seasonal = com.shankuai.ime.core.SeasonalMoment.momentFor(month, day, prefs.careBirthdayMmDd)
+        if (seasonal != null) {
+            val shownKey = "${todayDayKey()}:${seasonal.key}"
+            if (lastSeasonalShownKey != shownKey) {
+                lastSeasonalShownKey = shownKey
+                return seasonal.greeting
+            }
+        }
         if (prefs.careRemindersEnabled) {
             val today = todayDayKey()
-            val month = cal.get(java.util.Calendar.MONTH) + 1
-            val day = cal.get(java.util.Calendar.DAY_OF_MONTH)
             val activeMin = if (activeSessionStartMs > 0L) {
                 ((android.os.SystemClock.uptimeMillis() - activeSessionStartMs) / 60_000L).toInt().coerceAtLeast(0)
             } else 0
@@ -868,6 +914,9 @@ class KeyboardController(
     private fun cancelAllTransient() {
         timers.cancelAll()
         stopJellyEntrance()
+        sendGlowAnim?.cancel()
+        sendGlowAnim = null
+        if (::sendGlowBar.isInitialized) sendGlowBar.alpha = 0f
         physicsRunning = false
         handler.removeCallbacks(physicsStepRunnable)
         handler.removeCallbacks(showBubbleRunnable)
@@ -1017,6 +1066,7 @@ class KeyboardController(
                     is InputStateMachine.Effect.PerformEditAction -> listener.onEditorEditAction(effect.action)
                     InputStateMachine.Effect.Enter -> {
                         calmSound.playTail(prefs.keySoundStyle)
+                        playSendWarmGlow()
                         if (draftSession.isCapturing && !state.isPasswordField) {
                             draftSession.newline()
                             prefs.draftPadRaw = draftSession.serialize()
@@ -1137,6 +1187,18 @@ class KeyboardController(
                 mascotView.triggerPacmanChomp()
             }
         }
+        val hourNow = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        if (com.shankuai.ime.core.WarmMomentPolicy.shouldOfferTeaForBackspaces(
+                hourOfDay = hourNow,
+                consecutiveBackspaces = consecutiveBackspaces,
+                nowMs = nowMs,
+                lastOfferedAtMs = lastTeaOfferedMs,
+                isPasswordField = state.isPasswordField
+            )
+        ) {
+            lastTeaOfferedMs = nowMs
+            showMascotBubble(com.shankuai.ime.core.WarmMomentPolicy.teaMessage(isLateNight = true), autoHideMs = 2600L)
+        }
         apply(state.onBackspaceStep())
         if (startedWithComposing && !state.hasComposing) {
             // Stop after clearing the last pinyin char so holding doesn't erase confirmed text
@@ -1242,10 +1304,25 @@ class KeyboardController(
     }
 
     override fun onCommitCandidate(cand: Candidate) {
+        val nowMs = android.os.SystemClock.uptimeMillis()
         awardMascotXp(cand.text.length.coerceAtLeast(1))
-        receiptTracker.recordCommit(cand.text, android.os.SystemClock.uptimeMillis(), todayDayKey(), state.isPasswordField)
+        receiptTracker.recordCommit(cand.text, nowMs, todayDayKey(), state.isPasswordField)
         prefs.typingReceiptRaw = receiptTracker.serialize()
         apply(state.onCommitCandidate(cand))
+        if (com.shankuai.ime.core.WarmMomentPolicy.shouldOfferTeaForPhrase(
+                phrase = cand.text,
+                nowMs = nowMs,
+                lastOfferedAtMs = lastTeaOfferedMs,
+                isPasswordField = state.isPasswordField
+            )
+        ) {
+            lastTeaOfferedMs = nowMs
+            val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            showMascotBubble(
+                com.shankuai.ime.core.WarmMomentPolicy.teaMessage(isLateNight = h >= 23 || h < 5),
+                autoHideMs = 2600L
+            )
+        }
     }
 
     override fun onPinCandidate(word: String) {

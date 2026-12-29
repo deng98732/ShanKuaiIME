@@ -291,7 +291,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         heroCol.addView(TextView(this).apply {
-            text = if (enabled && selected) "$greeting 今天也写得顺手" else "两步开启山快输入法"
+            text = if (enabled && selected) "$greeting 今天也写得顺手" else "再点一步，就可以让我陪你打字啦"
             typeface = FontManager.bold(this@MainActivity)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(ink)
@@ -416,6 +416,46 @@ class MainActivity : Activity() {
             switchTab(Tab.UPDATE)
         })
         content.addView(grid)
+
+        // Warm editorial privacy commitment card ("隐私即尊严")
+        val privacyCard = makeCard()
+        privacyCard.addView(TextView(this).apply {
+            text = "你打的每个字，都只留在你的手机里"
+            typeface = FontManager.bold(this@MainActivity)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setTextColor(ink)
+        })
+        privacyCard.addView(TextView(this).apply {
+            text = "打字过程 100% 离线，密码框不学词、不存剪贴板；只有在你亲手点「检查更新」时才会访问 GitHub。"
+            typeface = tf()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(muted)
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, dp(5), 0, dp(8))
+        })
+        val badgeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        listOf("离线拼音", "零上报", "密码保护").forEach { label ->
+            badgeRow.addView(TextView(this).apply {
+                text = label
+                typeface = FontManager.bold(this@MainActivity)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTextColor(greenInk)
+                setPadding(dp(9), dp(3), dp(9), dp(3))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(99).toFloat()
+                    setColor(greenBg)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) }
+            })
+        }
+        privacyCard.addView(badgeRow)
+        content.addView(privacyCard)
     }
 
     private fun buildStyleTab(content: LinearLayout) {
@@ -1707,9 +1747,9 @@ class MainActivity : Activity() {
                         }
                     }.onFailure { err ->
                         AlertDialog.Builder(this)
-                            .setTitle("下载失败")
-                            .setMessage(err.message ?: "未知错误")
-                            .setPositiveButton("确定", null)
+                            .setTitle("暂时没下好")
+                            .setMessage("先歇一会儿，${err.message ?: "网络有点慢，稍后再试也不迟"}")
+                            .setPositiveButton("好", null)
                             .show()
                     }
                 }
