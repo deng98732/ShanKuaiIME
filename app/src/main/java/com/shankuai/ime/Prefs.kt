@@ -58,6 +58,14 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getBoolean(KEY_EXTRA_TOOLS, false)
         set(value) = sp.edit().putBoolean(KEY_EXTRA_TOOLS, value).apply()
 
+    var sunnySeniorMode: Boolean
+        get() = sp.getBoolean(KEY_SUNNY_SENIOR, false)
+        set(value) = sp.edit().putBoolean(KEY_SUNNY_SENIOR, value).apply()
+
+    var oneHandMode: String
+        get() = sp.getString(KEY_ONE_HAND, ONE_HAND_OFF) ?: ONE_HAND_OFF
+        set(value) = sp.edit().putString(KEY_ONE_HAND, value).apply()
+
     var careBirthdayMmDd: String
         get() = sp.getString(KEY_CARE_BIRTHDAY, "").orEmpty()
         set(value) = sp.edit().putString(
@@ -250,6 +258,8 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_EXCERPT_POCKET = "excerpt_pocket_items"
         const val KEY_CARE_ENABLED = "care_reminders_enabled"
         const val KEY_EXTRA_TOOLS = "extra_tools_enabled"
+        const val KEY_SUNNY_SENIOR = "sunny_senior_mode"
+        const val KEY_ONE_HAND = "one_hand_mode"
         const val KEY_CARE_BIRTHDAY = "care_birthday_mmdd"
         const val KEY_CARE_SHOWN_KEYS = "care_shown_keys_today"
         const val KEY_EN_DEFAULT = "en_default"
@@ -279,6 +289,11 @@ class Prefs(context: Context) : WordFreqStore {
         const val THEME_DARK = "dark"
         const val THEME_PAPER = "paper"
         const val THEME_SAGE = "sage"
+        const val THEME_AMBIENT = "ambient"
+
+        const val ONE_HAND_OFF = "off"
+        const val ONE_HAND_LEFT = "left"
+        const val ONE_HAND_RIGHT = "right"
 
         const val HEIGHT_COMPACT = "compact"
         const val HEIGHT_NORMAL = "normal"

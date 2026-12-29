@@ -42,6 +42,9 @@ data class KeyboardTheme(
                 Prefs.THEME_LIGHT -> ThemePalette.LIGHT
                 Prefs.THEME_PAPER -> ThemePalette.PAPER
                 Prefs.THEME_SAGE -> ThemePalette.SAGE
+                Prefs.THEME_AMBIENT -> ThemePalette.ambientForHour(
+                    java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                )
                 else -> if (systemDark) ThemePalette.DARK else ThemePalette.LIGHT
             }
             return fromSpec(spec)

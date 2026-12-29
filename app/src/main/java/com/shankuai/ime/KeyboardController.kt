@@ -121,13 +121,19 @@ class KeyboardController(
 
     private data class AppearanceKey(
         val themeMode: String,
+        val ambientSlot: com.shankuai.ime.core.ThemePalette.AmbientSlot,
         val isDark: Boolean,
         val isBold: Boolean,
         val heightMode: String,
         val showHintDigits: Boolean,
+        val showExtraTools: Boolean,
+        val sunnySeniorMode: Boolean,
+        val oneHandMode: String,
         val mascotLevel: Int
     )
     private var lastAppearanceKey: AppearanceKey? = null
+    private var consecutiveBackspaces: Int = 0
+    private var lastBackspaceMs: Long = 0L
     private var lastInputFieldSignature: String? = null
     private var lastClipText: String? = null
     private var lastClipCapturedMs: Long = 0L
@@ -279,7 +285,9 @@ class KeyboardController(
         isBold = prefs.isBold,
         heightMode = prefs.heightMode,
         showHintDigits = prefs.showHintDigits,
-        showExtraTools = prefs.extraToolsEnabled
+        showExtraTools = prefs.extraToolsEnabled,
+        sunnySeniorMode = prefs.sunnySeniorMode,
+        oneHandMode = prefs.oneHandMode
     )
 
     fun createView(): View {
@@ -456,12 +464,17 @@ class KeyboardController(
 
     private fun currentAppearanceKey(): AppearanceKey {
         val resolved = KeyboardTheme.resolve(context, prefs.themeMode)
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         return AppearanceKey(
             themeMode = prefs.themeMode,
+            ambientSlot = com.shankuai.ime.core.ThemePalette.ambientSlotForHour(hour),
             isDark = resolved.isDark,
             isBold = prefs.isBold,
             heightMode = prefs.heightMode,
             showHintDigits = prefs.showHintDigits,
+            showExtraTools = prefs.extraToolsEnabled,
+            sunnySeniorMode = prefs.sunnySeniorMode,
+            oneHandMode = prefs.oneHandMode,
             mascotLevel = MascotPet.stageForXp(prefs.mascotXp).level
         )
     }
@@ -547,6 +560,18 @@ class KeyboardController(
             if (::weatherView.isInitialized) weatherView.setActive(prefs.weatherEnabled)
             val cal = java.util.Calendar.getInstance()
             val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            if (::mascotView.isInitialized) {
+                // Quiet micro-expression barometer: nightcap at late night, wave in early morning
+                val quietAmbient = if (hour >= 22 || hour < 6) {
+                    MascotView.Mood.SLEEP
+                } else {
+                    MascotView.Mood.IDLE
+                }
+                mascotView.setAmbientMood(quietAmbient)
+                if (hour in 6..9) {
+                    mascotView.triggerQuietMood(MascotView.Mood.WAVE, 1500L)
+                }
+            }
             val greeting = pickIdleGreetingOrCareReminder(cal, hour)
             idleGreetingRunnable?.let { handler.removeCallbacks(it) }
             val r = Runnable {
@@ -1050,6 +1075,7 @@ class KeyboardController(
     // --- KeyboardViewRenderer.Callbacks ---
 
     override fun onLetterDown(view: View, lower: String, display: String, hint: String) {
+        consecutiveBackspaces = 0
         longPressFiredKey = null
         feedback()
         if (::mascotView.isInitialized) mascotView.triggerSquash()
@@ -1092,12 +1118,21 @@ class KeyboardController(
     override fun onBackspaceDown(view: View) {
         activeBackspaceView = view
         val startedWithComposing = state.hasComposing
-        weatherController.recordBackspace(android.os.SystemClock.uptimeMillis())
+        val nowMs = android.os.SystemClock.uptimeMillis()
+        consecutiveBackspaces = if (nowMs - lastBackspaceMs <= 1200L) consecutiveBackspaces + 1 else 1
+        lastBackspaceMs = nowMs
+        weatherController.recordBackspace(nowMs)
         receiptTracker.recordBackspace(todayDayKey(), state.isPasswordField)
         prefs.typingReceiptRaw = receiptTracker.serialize()
         updateWeatherMode()
         feedback()
-        if (::mascotView.isInitialized) mascotView.triggerPacmanChomp()
+        if (::mascotView.isInitialized) {
+            if (consecutiveBackspaces >= 3) {
+                mascotView.triggerQuietMood(MascotView.Mood.SWEAT, 1100L)
+            } else {
+                mascotView.triggerPacmanChomp()
+            }
+        }
         apply(state.onBackspaceStep())
         if (startedWithComposing && !state.hasComposing) {
             // Stop after clearing the last pinyin char so holding doesn't erase confirmed text
@@ -1435,7 +1470,9 @@ class KeyboardController(
         }
         commitOrDraft(suggestion.payload)
         awardMascotXp(1)
-        if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
+        if (::mascotView.isInitialized) {
+            mascotView.triggerQuietMood(MascotView.Mood.STAR, 1200L)
+        }
         applyRender(InputStateMachine.RenderScope.TOP_BAR)
     }
 
@@ -1650,6 +1687,11 @@ class KeyboardController(
             if (::mascotView.isInitialized) mascotView.triggerHappy(withFirework = true, bigFirework = false)
         }
         apply(state.onSetPanelMode(InputStateMachine.PanelMode.ALPHA))
+    }
+
+    override fun onSetOneHandMode(mode: String) {
+        prefs.oneHandMode = mode
+        refreshAppearance()
     }
 
     override fun onOpenSettings() {

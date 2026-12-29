@@ -235,6 +235,33 @@ def check_version_sync(root: Path, errors: list[str]) -> None:
         )
 
 
+def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
+    palette = root / "app/src/main/java/com/shankuai/ime/core/ThemePalette.kt"
+    if palette.is_file():
+        ptext = read_text(palette)
+        all_block = re.search(r"val ALL: List<Spec> = listOf\(([\s\S]*?)\)", ptext)
+        if all_block:
+            for required in ("AMBIENT_MORNING", "AMBIENT_NOON", "AMBIENT_DUSK", "AMBIENT_NIGHT"):
+                if required not in all_block.group(1):
+                    errors.append(
+                        f"[ambient-palette] ThemePalette.kt: `{required}` missing from ThemePalette.ALL. "
+                        "Include every palette in ALL so ThemePaletteTest audits WCAG contrast and glare."
+                    )
+
+    ctrl = root / "app/src/main/java/com/shankuai/ime/KeyboardController.kt"
+    if ctrl.is_file():
+        ctext = read_text(ctrl)
+        key_block = re.search(r"private data class AppearanceKey\(([\s\S]*?)\)", ctext)
+        if key_block:
+            ktext = key_block.group(1)
+            for field in ("ambientSlot", "sunnySeniorMode", "oneHandMode", "showExtraTools"):
+                if field not in ktext:
+                    errors.append(
+                        f"[appearance-sync] KeyboardController.kt: AppearanceKey missing `{field}`. "
+                        "Track every RenderConfig appearance field in AppearanceKey so settings refresh on reopen."
+                    )
+
+
 def check_readme_test_counts(root: Path, errors: list[str]) -> None:
     readme = root / "README.md"
     test_dir = root / "app/src/test/java/com/shankuai/ime/core"
@@ -279,6 +306,7 @@ def main() -> int:
     check_privacy_and_insets(root, errors)
     check_core_purity(root, errors)
     check_ime_window_safety(root, errors)
+    check_ambient_and_appearance_sync(root, errors)
     check_version_sync(root, errors)
     check_readme_test_counts(root, errors)
 

@@ -141,6 +141,7 @@ class KeyboardViewRenderer(
         fun onStudyInsert(text: String) {}
         fun onToggleHugPanel() {}
         fun onHugComplete() {}
+        fun onSetOneHandMode(mode: String) {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -158,6 +159,9 @@ class KeyboardViewRenderer(
         else -> 50
     }
 
+    private fun effectiveKeyHeightDp(cfg: RenderConfig): Int =
+        if (cfg.sunnySeniorMode) maxOf(keyHeightDp(cfg.heightMode), 58) else keyHeightDp(cfg.heightMode)
+
     data class RenderConfig(
         val theme: KeyboardTheme,
         val typeface: Typeface,
@@ -165,7 +169,9 @@ class KeyboardViewRenderer(
         val isBold: Boolean,
         val heightMode: String,
         val showHintDigits: Boolean,
-        val showExtraTools: Boolean = false
+        val showExtraTools: Boolean = false,
+        val sunnySeniorMode: Boolean = false,
+        val oneHandMode: String = Prefs.ONE_HAND_OFF
     )
 
     /**
@@ -206,7 +212,10 @@ class KeyboardViewRenderer(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(if (cfg.sunnySeniorMode) 50 else 44)
+            )
             setPadding(dp(2), dp(4), dp(6), dp(4))
         }
 
@@ -733,7 +742,7 @@ class KeyboardViewRenderer(
             setPadding(dp(3), dp(6), dp(3), dp(2))
         }
 
-        val kh = dp(keyHeightDp(cfg.heightMode))
+        val kh = dp(effectiveKeyHeightDp(cfg))
         val row1 = listOf("q" to "1", "w" to "2", "e" to "3", "r" to "4", "t" to "5", "y" to "6", "u" to "7", "i" to "8", "o" to "9", "p" to "0")
         val row2 = listOf("a" to "@", "s" to "#", "d" to "$", "f" to "%", "g" to "&", "h" to "-", "j" to "+", "k" to "(", "l" to ")")
         val row3 = listOf("z" to "*", "x" to "\"", "c" to "'", "v" to ":", "b" to ";", "n" to "!", "m" to "?")
@@ -775,7 +784,94 @@ class KeyboardViewRenderer(
             addView(makeEnterKey(1.75f, state, cfg))
         })
 
-        return wrap
+        return if (cfg.oneHandMode == Prefs.ONE_HAND_LEFT || cfg.oneHandMode == Prefs.ONE_HAND_RIGHT) {
+            wrapOneHandDock(wrap, cfg)
+        } else {
+            wrap
+        }
+    }
+
+    private fun wrapOneHandDock(keyboard: View, cfg: RenderConfig): View {
+        val dockedLeft = cfg.oneHandMode == Prefs.ONE_HAND_LEFT
+        val dockRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val napPanel = buildOneHandNapPanel(dockedLeft, cfg)
+        val kbParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.78f)
+        val napParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.22f).apply {
+            setMargins(dp(4), dp(6), dp(4), dp(4))
+        }
+        if (dockedLeft) {
+            dockRow.addView(keyboard, kbParams)
+            dockRow.addView(napPanel, napParams)
+        } else {
+            dockRow.addView(napPanel, napParams)
+            dockRow.addView(keyboard, kbParams)
+        }
+        return dockRow
+    }
+
+    private fun buildOneHandNapPanel(dockedLeft: Boolean, cfg: RenderConfig): View {
+        val t = cfg.theme
+        val nextMode = if (dockedLeft) Prefs.ONE_HAND_RIGHT else Prefs.ONE_HAND_LEFT
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(t.barBg)
+                setStroke(dp(1), t.barDivider)
+            }
+            addView(TextView(context).apply {
+                text = "⤢"
+                typeface = cfg.boldTypeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTextColor(t.mutedText)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(32)).apply { bottomMargin = dp(4) }
+                background = statefulKeycapDrawable(t.keyBg, t.keyBgPressed, t.keyLip, 8f)
+                setOnClickListener {
+                    callbacks.feedback()
+                    callbacks.onSetOneHandMode(Prefs.ONE_HAND_OFF)
+                }
+            })
+            addView(TextView(context).apply {
+                text = "zZz"
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor(t.mutedText)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(2), 0, 0)
+            })
+            addView(MascotView(context).apply {
+                setBackdropColor(t.barBg)
+                setAmbientMood(MascotView.Mood.SLEEP)
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(38)).apply {
+                    topMargin = dp(2)
+                    bottomMargin = dp(6)
+                }
+                setOnClickListener {
+                    callbacks.feedback()
+                    triggerBounce(celebrate = false)
+                }
+            })
+            addView(TextView(context).apply {
+                text = "⇄"
+                typeface = cfg.boldTypeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextColor(t.accent)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(34))
+                background = statefulKeycapDrawable(t.accentSoftBg, t.keyBgPressed, t.barDivider, 8f)
+                setOnClickListener {
+                    callbacks.feedback()
+                    callbacks.onSetOneHandMode(nextMode)
+                }
+            })
+        }
     }
 
     /**
@@ -1327,16 +1423,19 @@ class KeyboardViewRenderer(
         }
         return TextView(context).apply {
             this.text = display
-            typeface = cfg.typeface
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isFirst) 19f else 18f)
-            setTextColor(if (isFirst) cfg.theme.accentText else cfg.theme.candidateText)
+            typeface = if (cfg.sunnySeniorMode) cfg.boldTypeface else cfg.typeface
+            val firstSize = if (cfg.sunnySeniorMode) 22f else 19f
+            val otherSize = if (cfg.sunnySeniorMode) 20f else 18f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isFirst) firstSize else otherSize)
+            // Journal highlighter focus: soft accentSoftBg pill + crisp rounded accent stroke underline
+            setTextColor(if (isFirst) cfg.theme.accent else cfg.theme.candidateText)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            background = if (isFirst) roundedBg(cfg.theme.accent, 10f) else roundedBg(0x00000000, 10f)
+            setPadding(dp(12), dp(4), dp(12), dp(6))
+            background = if (isFirst) highlighterCandidateDrawable(cfg.theme) else roundedBg(0x00000000, 10f)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                dp(34)
+                dp(if (cfg.sunnySeniorMode) 40 else 34)
             ).apply { marginEnd = dp(4) }
             setOnClickListener {
                 callbacks.feedback()
@@ -1349,6 +1448,24 @@ class KeyboardViewRenderer(
                     true
                 }
             }
+        }
+    }
+
+    private fun highlighterCandidateDrawable(theme: KeyboardTheme): LayerDrawable {
+        val softPill = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(10).toFloat()
+            setColor(theme.accentSoftBg)
+        }
+        val markerStroke = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(3).toFloat()
+            setColor(theme.accent)
+        }
+        return LayerDrawable(arrayOf(softPill, markerStroke)).apply {
+            setLayerGravity(1, Gravity.BOTTOM)
+            setLayerHeight(1, dp(4))
+            setLayerInset(1, dp(10), 0, dp(10), dp(3))
         }
     }
 
@@ -1433,8 +1550,8 @@ class KeyboardViewRenderer(
         }
         container.addView(TextView(context).apply {
             text = display
-            typeface = cfg.typeface
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            typeface = if (cfg.sunnySeniorMode) cfg.boldTypeface else cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (cfg.sunnySeniorMode) 25f else 21f)
             setTextColor(cfg.theme.keyText)
             gravity = Gravity.CENTER
             includeFontPadding = false
@@ -1444,7 +1561,7 @@ class KeyboardViewRenderer(
             )
         })
 
-        if (cfg.showHintDigits) {
+        if (cfg.showHintDigits && !cfg.sunnySeniorMode) {
             container.addView(TextView(context).apply {
                 text = hint
                 typeface = cfg.typeface

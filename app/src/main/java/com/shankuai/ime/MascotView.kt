@@ -39,7 +39,11 @@ class MascotView(context: Context) : View(context) {
         CHOMP,
         ANGRY,
         SAD,
-        DIZZY
+        DIZZY,
+        SWEAT,
+        STAR,
+        SLEEP,
+        WAVE
     }
 
     private data class Particle(
@@ -124,6 +128,24 @@ class MascotView(context: Context) : View(context) {
         isAntiAlias = false
     }
 
+    private val nightcapPaint = Paint().apply {
+        color = Color.parseColor("#64748B")
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val nightcapLightPaint = Paint().apply {
+        color = Color.parseColor("#94A3B8")
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    private val moonPaint = Paint().apply {
+        color = Color.parseColor("#FDE68A")
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
     private val particlePaint = Paint().apply {
         style = Paint.Style.FILL
         isAntiAlias = false
@@ -137,6 +159,7 @@ class MascotView(context: Context) : View(context) {
     }
 
     private var mood: Mood = Mood.IDLE
+    private var ambientMood: Mood = Mood.IDLE
     private var showSparkles: Boolean = false
     private var showPuff: Boolean = false
     private var activeAnim: Animator? = null
@@ -159,6 +182,28 @@ class MascotView(context: Context) : View(context) {
         chompClearPaint.color = color
     }
 
+    fun setAmbientMood(next: Mood) {
+        if (ambientMood == next) return
+        ambientMood = next
+        if (activeAnim?.isRunning != true && chompAnim?.isRunning != true) {
+            mood = ambientMood
+            invalidate()
+        }
+    }
+
+    /** Shows a quiet micro-expression without interrupting with chatty text bubbles. */
+    fun triggerQuietMood(next: Mood, holdMs: Long = 1100L) {
+        handler.removeCallbacks(resetMoodRunnable)
+        handler.removeCallbacks(unblinkRunnable)
+        mood = next
+        showPuff = false
+        showSparkles = next == Mood.STAR || next == Mood.WAVE
+        invalidate()
+        if (holdMs > 0L) {
+            handler.postDelayed(resetMoodRunnable, holdMs)
+        }
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private val blinkRunnable = object : Runnable {
         override fun run() {
@@ -173,12 +218,12 @@ class MascotView(context: Context) : View(context) {
     }
     private val unblinkRunnable = Runnable {
         if (mood == Mood.BLINK) {
-            mood = Mood.IDLE
+            mood = ambientMood
             invalidate()
         }
     }
     private val resetMoodRunnable = Runnable {
-        mood = Mood.IDLE
+        mood = ambientMood
         showSparkles = false
         showPuff = false
         invalidate()
@@ -310,7 +355,7 @@ class MascotView(context: Context) : View(context) {
                     if (!cancelled && celebrate) {
                         handler.postDelayed(resetMoodRunnable, 240L)
                     } else if (!cancelled) {
-                        mood = Mood.IDLE
+                        mood = ambientMood
                         showSparkles = false
                         showPuff = false
                         invalidate()
@@ -418,7 +463,7 @@ class MascotView(context: Context) : View(context) {
                     scaleX = 1f
                     scaleY = 1f
                     chompProgress = 0f
-                    mood = Mood.IDLE
+                    mood = ambientMood
                     invalidate()
                 }
             })
@@ -497,15 +542,23 @@ class MascotView(context: Context) : View(context) {
         // Main blocky body (10 x 6)
         px(2f, 1f, 10f, 6f, bodyPaint)
 
-        // Side stubby arms (raised upward when HAPPY!)
-        if (mood == Mood.HAPPY) {
-            px(0f, 2.6f, 1f, 1.3f, bodyPaint)
-            px(1f, 3.4f, 1f, 1.5f, bodyPaint)
-            px(12f, 3.4f, 1f, 1.5f, bodyPaint)
-            px(13f, 2.6f, 1f, 1.3f, bodyPaint)
-        } else {
-            px(0f, 4f, 2f, 1.7f, bodyPaint)
-            px(12f, 4f, 2f, 1.7f, bodyPaint)
+        // Side stubby arms (raised upward when HAPPY or waving right arm on WAVE)
+        when (mood) {
+            Mood.HAPPY -> {
+                px(0f, 2.6f, 1f, 1.3f, bodyPaint)
+                px(1f, 3.4f, 1f, 1.5f, bodyPaint)
+                px(12f, 3.4f, 1f, 1.5f, bodyPaint)
+                px(13f, 2.6f, 1f, 1.3f, bodyPaint)
+            }
+            Mood.WAVE -> {
+                px(0f, 4f, 2f, 1.7f, bodyPaint)
+                px(12f, 3.2f, 1f, 1.6f, bodyPaint)
+                px(13f, 2.0f, 1.2f, 1.5f, bodyPaint)
+            }
+            else -> {
+                px(0f, 4f, 2f, 1.7f, bodyPaint)
+                px(12f, 4f, 2f, 1.7f, bodyPaint)
+            }
         }
 
         // Four stubby legs in two symmetrical pairs
@@ -589,6 +642,41 @@ class MascotView(context: Context) : View(context) {
                 px(9.1f, 2.9f, 0.6f, 0.6f, eyePaint)
                 px(8.6f, 3.4f, 0.6f, 0.6f, eyePaint)
                 px(9.6f, 3.4f, 0.6f, 0.6f, eyePaint)
+            }
+            Mood.SWEAT -> {
+                // Slightly furrowed empathetic eyes + crisp pixel sweat drop on right brow
+                px(3.6f, 2.5f, 1.2f, 0.7f, eyePaint)
+                px(4.3f, 3.1f, 0.9f, 0.9f, eyePaint)
+                px(9.2f, 2.5f, 1.2f, 0.7f, eyePaint)
+                px(8.8f, 3.1f, 0.9f, 0.9f, eyePaint)
+                px(11.3f, 1.6f, 0.7f, 0.7f, tearPaint)
+                px(11.0f, 2.3f, 1.3f, 1.1f, tearPaint)
+            }
+            Mood.STAR -> {
+                // Glowing golden-amber 4-point star eyes on successful copy/action
+                px(4.1f, 1.9f, 0.9f, 2.8f, crownPaint)
+                px(3.1f, 2.9f, 2.9f, 0.8f, crownPaint)
+                px(9.1f, 1.9f, 0.9f, 2.8f, crownPaint)
+                px(8.1f, 2.9f, 2.9f, 0.8f, crownPaint)
+            }
+            Mood.SLEEP -> {
+                // Cozy folded pixel nightcap + peaceful closed eyes + tiny crescent dot
+                px(2.6f, 0.2f, 7.6f, 1.0f, nightcapLightPaint)
+                px(3.5f, -0.9f, 5.2f, 1.1f, nightcapPaint)
+                px(5.0f, -1.9f, 3.2f, 1.0f, nightcapPaint)
+                px(7.8f, -1.3f, 1.2f, 1.2f, moonPaint)
+                px(3.7f, 3.3f, 1.8f, 0.55f, eyePaint)
+                px(8.5f, 3.3f, 1.8f, 0.55f, eyePaint)
+                px(13.2f, -1.2f, 1.0f, 1.0f, moonPaint)
+                px(14.1f, -0.2f, 0.7f, 0.7f, moonPaint)
+            }
+            Mood.WAVE -> {
+                px(4f, 2.3f, 1.1f, 2f, eyePaint)
+                px(9f, 2.3f, 1.1f, 2f, eyePaint)
+                // Warm sunrise glow dot near waving hand
+                px(13.6f, -0.5f, 1.5f, 1.1f, crownPaint)
+                px(13.2f, -1.2f, 0.7f, 0.7f, wingLightPaint)
+                px(14.8f, -1.2f, 0.7f, 0.7f, wingLightPaint)
             }
             Mood.CHOMP -> {
                 // Determined Pac-Man chomp eye + animated wedge mouth on the right side

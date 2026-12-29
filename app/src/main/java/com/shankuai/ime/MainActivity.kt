@@ -430,6 +430,7 @@ class MainActivity : Activity() {
             makeOptionGroup(
                 "键盘主题",
                 listOf(
+                    Prefs.THEME_AMBIENT to "晨昏光线",
                     Prefs.THEME_PAPER to "晨间米纸",
                     Prefs.THEME_LIGHT to "浅色白板",
                     Prefs.THEME_DARK to "深色黑板",
@@ -461,6 +462,25 @@ class MainActivity : Activity() {
         styleCard.addView(makeSwitchRow("按键数字角标", "字母键右上角显示 1-0 / 符号提示", prefs.showHintDigits) { checked ->
             prefs.showHintDigits = checked
         })
+        styleCard.addView(divider())
+        styleCard.addView(makeSwitchRow("大字阳光模式", "放大键帽与候选字号、隐藏小角标、加粗高对比，爸妈和护眼都好用", prefs.sunnySeniorMode) { checked ->
+            prefs.sunnySeniorMode = checked
+        })
+        styleCard.addView(divider())
+        styleCard.addView(
+            makeOptionGroup(
+                "单手模式（靠边 + 打盹休息角）",
+                listOf(
+                    Prefs.ONE_HAND_OFF to "关闭",
+                    Prefs.ONE_HAND_LEFT to "靠左",
+                    Prefs.ONE_HAND_RIGHT to "靠右"
+                ),
+                prefs.oneHandMode
+            ) { mode ->
+                prefs.oneHandMode = mode
+                buildUi()
+            }
+        )
         content.addView(styleCard)
 
         // Vertical-only entrance bounce tuning card
@@ -1365,6 +1385,7 @@ class MainActivity : Activity() {
     }
 
     private fun themeLabel(mode: String): String = when (mode) {
+        Prefs.THEME_AMBIENT -> "晨昏光线"
         Prefs.THEME_DARK -> "深色黑板"
         Prefs.THEME_LIGHT -> "浅色白板"
         Prefs.THEME_PAPER -> "晨间米纸"

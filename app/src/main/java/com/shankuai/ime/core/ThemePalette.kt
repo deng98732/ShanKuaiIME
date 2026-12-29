@@ -151,7 +151,141 @@ object ThemePalette {
         bubbleBorder = 0xFFD97757.toInt()
     )
 
-    val ALL: List<Spec> = listOf(PAPER, SAGE, LIGHT, DARK)
+    val AMBIENT_MORNING = Spec(
+        name = "ambient_morning",
+        isDark = false,
+        bgTray = 0xFFF2E5D5.toInt(),
+        barBg = 0xFFFBF2E6.toInt(),
+        barDivider = 0xFFE3D3BF.toInt(),
+        keyBg = 0xFFFFFDF9.toInt(),
+        keyBgPressed = 0xFFF6E0CE.toInt(),
+        keyLip = 0xFFD4C1AA.toInt(),
+        keyFuncBg = 0xFFE8D8C5.toInt(),
+        keyFuncPressed = 0xFFD9C6B0.toInt(),
+        keyFuncLip = 0xFFC0AB93.toInt(),
+        keyText = 0xFF2D221B.toInt(),
+        keyHintText = 0xFF705D4E.toInt(),
+        accent = 0xFFB8430D.toInt(),
+        accentPressed = 0xFF943409.toInt(),
+        accentLip = 0xFF7A2B07.toInt(),
+        accentText = 0xFFFFFDF9.toInt(),
+        accentSoftBg = 0xFFFDE7D5.toInt(),
+        candidateText = 0xFF3A2D24.toInt(),
+        mutedText = 0xFF6A584A.toInt(),
+        popupBg = 0xFFFFFDF9.toInt(),
+        popupBorder = 0xFFB8430D.toInt(),
+        bubbleBg = 0xFFFFF8EF.toInt(),
+        bubbleText = 0xFF8A2E0B.toInt(),
+        bubbleBorder = 0xFFD97757.toInt()
+    )
+
+    val AMBIENT_NOON = Spec(
+        name = "ambient_noon",
+        isDark = false,
+        bgTray = 0xFFEDEAE3.toInt(),
+        barBg = 0xFFFAF8F4.toInt(),
+        barDivider = 0xFFDCD6CC.toInt(),
+        keyBg = 0xFFFFFFFF.toInt(),
+        keyBgPressed = 0xFFF0E4D8.toInt(),
+        keyLip = 0xFFC9C1B4.toInt(),
+        keyFuncBg = 0xFFE2DDD3.toInt(),
+        keyFuncPressed = 0xFFD2CBC0.toInt(),
+        keyFuncLip = 0xFFB7AFA2.toInt(),
+        keyText = 0xFF26221F.toInt(),
+        keyHintText = 0xFF686058.toInt(),
+        accent = 0xFFB93B0A.toInt(),
+        accentPressed = 0xFF942F08.toInt(),
+        accentLip = 0xFF7A2708.toInt(),
+        accentText = 0xFFFFFDF9.toInt(),
+        accentSoftBg = 0xFFFBE9DB.toInt(),
+        candidateText = 0xFF352F2B.toInt(),
+        mutedText = 0xFF615951.toInt(),
+        popupBg = 0xFFFFFFFF.toInt(),
+        popupBorder = 0xFFB93B0A.toInt(),
+        bubbleBg = 0xFFFFFBF6.toInt(),
+        bubbleText = 0xFF8A2E0B.toInt(),
+        bubbleBorder = 0xFFD97757.toInt()
+    )
+
+    val AMBIENT_DUSK = Spec(
+        name = "ambient_dusk",
+        isDark = false,
+        bgTray = 0xFFF0DACE.toInt(),
+        barBg = 0xFFFCEEE5.toInt(),
+        barDivider = 0xFFE2C9BA.toInt(),
+        keyBg = 0xFFFFFBF7.toInt(),
+        keyBgPressed = 0xFFF6D9C7.toInt(),
+        keyLip = 0xFFD1B3A1.toInt(),
+        keyFuncBg = 0xFFE5CEBF.toInt(),
+        keyFuncPressed = 0xFFD6BCA9.toInt(),
+        keyFuncLip = 0xFFBC9E8B.toInt(),
+        keyText = 0xFF2E2019.toInt(),
+        keyHintText = 0xFF6E5749.toInt(),
+        accent = 0xFFA9370B.toInt(),
+        accentPressed = 0xFF872A08.toInt(),
+        accentLip = 0xFF6E2206.toInt(),
+        accentText = 0xFFFFFBF7.toInt(),
+        accentSoftBg = 0xFFFBE0CE.toInt(),
+        candidateText = 0xFF3A2920.toInt(),
+        mutedText = 0xFF665144.toInt(),
+        popupBg = 0xFFFFFBF7.toInt(),
+        popupBorder = 0xFFA9370B.toInt(),
+        bubbleBg = 0xFFFFF5EC.toInt(),
+        bubbleText = 0xFF7D2707.toInt(),
+        bubbleBorder = 0xFFD97757.toInt()
+    )
+
+    val AMBIENT_NIGHT = Spec(
+        name = "ambient_night",
+        isDark = true,
+        bgTray = 0xFF1A1614.toInt(),
+        barBg = 0xFF241E1B.toInt(),
+        barDivider = 0xFF362E29.toInt(),
+        keyBg = 0xFF332B27.toInt(),
+        keyBgPressed = 0xFF473931.toInt(),
+        keyLip = 0xFF161210.toInt(),
+        keyFuncBg = 0xFF29221E.toInt(),
+        keyFuncPressed = 0xFF39302B.toInt(),
+        keyFuncLip = 0xFF120F0D.toInt(),
+        keyText = 0xFFF5EDE6.toInt(),
+        keyHintText = 0xFFB8A99D.toInt(),
+        accent = 0xFFF2A679.toInt(),
+        accentPressed = 0xFFE58C59.toInt(),
+        accentLip = 0xFFB85E33.toInt(),
+        accentText = 0xFF1F1611.toInt(),
+        accentSoftBg = 0xFF3E2A20.toInt(),
+        candidateText = 0xFFECE2D9.toInt(),
+        mutedText = 0xFFB5A69A.toInt(),
+        popupBg = 0xFF2E2622.toInt(),
+        popupBorder = 0xFFF2A679.toInt(),
+        bubbleBg = 0xFF2E2622.toInt(),
+        bubbleText = 0xFFFDE6C4.toInt(),
+        bubbleBorder = 0xFFD97757.toInt()
+    )
+
+    enum class AmbientSlot { MORNING, NOON, DUSK, NIGHT }
+
+    fun ambientSlotForHour(hour: Int): AmbientSlot {
+        val h = ((hour % 24) + 24) % 24
+        return when (h) {
+            in 6..10 -> AmbientSlot.MORNING
+            in 11..16 -> AmbientSlot.NOON
+            in 17..20 -> AmbientSlot.DUSK
+            else -> AmbientSlot.NIGHT
+        }
+    }
+
+    fun ambientForHour(hour: Int): Spec = when (ambientSlotForHour(hour)) {
+        AmbientSlot.MORNING -> AMBIENT_MORNING
+        AmbientSlot.NOON -> AMBIENT_NOON
+        AmbientSlot.DUSK -> AMBIENT_DUSK
+        AmbientSlot.NIGHT -> AMBIENT_NIGHT
+    }
+
+    val ALL: List<Spec> = listOf(
+        PAPER, SAGE, LIGHT, DARK,
+        AMBIENT_MORNING, AMBIENT_NOON, AMBIENT_DUSK, AMBIENT_NIGHT
+    )
 
     fun relativeLuminance(argb: Int): Double {
         fun channel(byte: Int): Double {
