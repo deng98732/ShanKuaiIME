@@ -27,6 +27,19 @@ class SmartClipSuggesterTest {
         val addr = SmartClipSuggester.suggest("北京市朝阳区三里屯18号楼2单元601张三", 1000L, 5000L)
         assertNotNull(addr)
         assertEquals(SmartClipSuggester.Kind.WORD_BOMB, addr!!.kind)
+
+        val parcel = SmartClipSuggester.suggest("sf1409827361", 1000L, 5000L)
+        assertNotNull(parcel)
+        assertEquals(SmartClipSuggester.Kind.PARCEL, parcel!!.kind)
+        assertEquals("SF1409827361", parcel.payload)
+
+        val date = SmartClipSuggester.suggest("2026-12-30", 1000L, 5000L)
+        assertNotNull(date)
+        assertEquals(SmartClipSuggester.Kind.DATE, date!!.kind)
+        assertEquals("12月30日（周三）", date.payload)
+
+        // Invalid calendar date must safely return null
+        assertNull(SmartClipSuggester.suggest("2026-02-31", 1000L, 5000L))
     }
 
     @Test

@@ -66,6 +66,18 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getString(KEY_ONE_HAND, ONE_HAND_OFF) ?: ONE_HAND_OFF
         set(value) = sp.edit().putString(KEY_ONE_HAND, value).apply()
 
+    var fuzzyPinyinEnabled: Boolean
+        get() = sp.getBoolean(KEY_FUZZY_PINYIN, true)
+        set(value) = sp.edit().putBoolean(KEY_FUZZY_PINYIN, value).apply()
+
+    var toneStickerEnabled: Boolean
+        get() = sp.getBoolean(KEY_TONE_STICKER, true)
+        set(value) = sp.edit().putBoolean(KEY_TONE_STICKER, value).apply()
+
+    var keySoundStyle: String
+        get() = sp.getString(KEY_SOUND_STYLE, if (sound) SOUND_WOOD else SOUND_QUIET) ?: SOUND_QUIET
+        set(value) = sp.edit().putString(KEY_SOUND_STYLE, value).apply()
+
     var careBirthdayMmDd: String
         get() = sp.getString(KEY_CARE_BIRTHDAY, "").orEmpty()
         set(value) = sp.edit().putString(
@@ -260,6 +272,9 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_EXTRA_TOOLS = "extra_tools_enabled"
         const val KEY_SUNNY_SENIOR = "sunny_senior_mode"
         const val KEY_ONE_HAND = "one_hand_mode"
+        const val KEY_FUZZY_PINYIN = "fuzzy_pinyin_enabled"
+        const val KEY_TONE_STICKER = "tone_sticker_enabled"
+        const val KEY_SOUND_STYLE = "key_sound_style"
         const val KEY_CARE_BIRTHDAY = "care_birthday_mmdd"
         const val KEY_CARE_SHOWN_KEYS = "care_shown_keys_today"
         const val KEY_EN_DEFAULT = "en_default"
@@ -294,6 +309,11 @@ class Prefs(context: Context) : WordFreqStore {
         const val ONE_HAND_OFF = "off"
         const val ONE_HAND_LEFT = "left"
         const val ONE_HAND_RIGHT = "right"
+
+        const val SOUND_QUIET = "quiet"
+        const val SOUND_PAPER = "paper"
+        const val SOUND_WOOD = "wood"
+        const val SOUND_SWITCH = "switch"
 
         const val HEIGHT_COMPACT = "compact"
         const val HEIGHT_NORMAL = "normal"

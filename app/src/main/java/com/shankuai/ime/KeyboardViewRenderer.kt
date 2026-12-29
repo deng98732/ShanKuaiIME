@@ -29,6 +29,7 @@ import com.shankuai.ime.core.RpgTextArt
 import com.shankuai.ime.core.SmartClipSuggester
 import com.shankuai.ime.core.SpaceCursorPolicy
 import com.shankuai.ime.core.TimeMailbox
+import com.shankuai.ime.core.ToneSticker
 import com.shankuai.ime.core.TypingReceipt
 import com.shankuai.ime.core.WordTileBomb
 
@@ -63,7 +64,11 @@ class KeyboardViewRenderer(
         fun onToggleEmojiPanel()
         fun onSetEmojiTab(tab: InputStateMachine.EmojiTab)
         fun onCommitCandidate(cand: Candidate)
+        fun onPinCandidate(word: String) {}
+        fun onCommitSplitChar(ch: String) {}
         fun onForgetCandidate(word: String) {}
+        fun getToneSticker(): ToneSticker.Suggestion? = null
+        fun onApplyToneSticker(sticker: ToneSticker.Suggestion) {}
         fun onCommitNextWord(word: String)
         fun onCommitEmoji(text: String)
         fun onToggleExpandCandidates()
@@ -236,7 +241,9 @@ class KeyboardViewRenderer(
                             cand.text,
                             idx == 0,
                             cfg,
-                            onLongClick = { callbacks.onForgetCandidate(cand.text) }
+                            onLongClickWithView = { anchor ->
+                                showCandidateQuickCard(anchor, cand.text, cfg)
+                            }
                         ) {
                             callbacks.onCommitCandidate(cand)
                         }
@@ -247,6 +254,10 @@ class KeyboardViewRenderer(
                     listRow.addView(makeCandidateView(w, false, cfg) {
                         callbacks.onCommitNextWord(w)
                     })
+                }
+                val tone = callbacks.getToneSticker()
+                if (tone != null) {
+                    listRow.addView(makeToneStickerPill(tone, cfg))
                 }
             }
 
@@ -545,6 +556,10 @@ class KeyboardViewRenderer(
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 })
             } else {
+                val tone = callbacks.getToneSticker()
+                if (tone != null) {
+                    row.addView(makeToneStickerPill(tone, cfg))
+                }
                 // Collapsed minimal state: keep clean open bar beside the mascot trigger
                 row.addView(View(context).apply {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
@@ -1408,11 +1423,196 @@ class KeyboardViewRenderer(
         return root
     }
 
+    private var activeCandidatePopup: android.widget.PopupWindow? = null
+
+    private fun makeToneStickerPill(sticker: ToneSticker.Suggestion, cfg: RenderConfig): TextView {
+        return TextView(context).apply {
+            text = sticker.badgeText
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(cfg.theme.accent)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(99).toFloat()
+                setColor(cfg.theme.accentSoftBg)
+                setStroke(dp(1), cfg.theme.accent)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(32)
+            ).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+            }
+            setOnClickListener {
+                callbacks.feedback()
+                callbacks.onApplyToneSticker(sticker)
+            }
+        }
+    }
+
+    private fun showCandidateQuickCard(anchor: View, word: String, cfg: RenderConfig) {
+        activeCandidatePopup?.dismiss()
+        val t = cfg.theme
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(t.popupBg)
+                setStroke(dp(1), t.popupBorder)
+            }
+            elevation = dp(6).toFloat()
+        }
+
+        val actionRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val detailRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(6), 0, 0)
+        }
+
+        var popupRef: android.widget.PopupWindow? = null
+
+        fun addActionChip(label: String, highlight: Boolean = false, onClick: () -> Unit) {
+            actionRow.addView(TextView(context).apply {
+                text = label
+                typeface = cfg.boldTypeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(if (highlight) t.accent else t.keyText)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = statefulKeycapDrawable(
+                    if (highlight) t.accentSoftBg else t.keyBg,
+                    t.keyBgPressed,
+                    t.barDivider,
+                    8f
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(5) }
+                setOnClickListener {
+                    callbacks.feedback()
+                    onClick()
+                }
+            })
+        }
+
+        addActionChip("置顶", highlight = true) {
+            callbacks.onPinCandidate(word)
+            popupRef?.dismiss()
+        }
+
+        addActionChip("注音") {
+            detailRow.removeAllViews()
+            val pinyinStr = buildString {
+                var i = 0
+                while (i < word.length) {
+                    val cp = word.codePointAt(i)
+                    val ch = String(Character.toChars(cp))
+                    val py = callbacks.lookupCharPinyin(ch) ?: ch
+                    if (isNotEmpty()) append(' ')
+                    append(py)
+                    i += Character.charCount(cp)
+                }
+            }
+            detailRow.addView(TextView(context).apply {
+                text = "$word  ·  $pinyinStr"
+                typeface = cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(t.accent)
+                setPadding(dp(4), dp(2), dp(4), dp(2))
+            })
+            detailRow.visibility = View.VISIBLE
+            popupRef?.update()
+        }
+
+        val chars = buildList {
+            var i = 0
+            while (i < word.length) {
+                val cp = word.codePointAt(i)
+                add(String(Character.toChars(cp)))
+                i += Character.charCount(cp)
+            }
+        }
+        if (chars.size > 1) {
+            addActionChip("拆单字") {
+                detailRow.removeAllViews()
+                chars.forEach { ch ->
+                    detailRow.addView(TextView(context).apply {
+                        text = ch
+                        typeface = cfg.boldTypeface
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                        setTextColor(t.keyText)
+                        gravity = Gravity.CENTER
+                        setPadding(dp(10), dp(4), dp(10), dp(4))
+                        background = statefulKeycapDrawable(t.keyBg, t.keyBgPressed, t.keyLip, 8f)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { marginEnd = dp(5) }
+                        setOnClickListener {
+                            callbacks.feedback()
+                            callbacks.onCommitSplitChar(ch)
+                            popupRef?.dismiss()
+                        }
+                    })
+                }
+                detailRow.visibility = View.VISIBLE
+                popupRef?.update()
+            }
+        }
+
+        addActionChip("忘记") {
+            callbacks.onForgetCandidate(word)
+            popupRef?.dismiss()
+        }
+
+        card.addView(actionRow)
+        card.addView(detailRow)
+
+        val popup = android.widget.PopupWindow(
+            card,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            isOutsideTouchable = true
+            elevation = dp(8).toFloat()
+            setOnDismissListener {
+                if (activeCandidatePopup === this) activeCandidatePopup = null
+            }
+        }
+        popupRef = popup
+        activeCandidatePopup = popup
+        try {
+            card.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            popup.showAsDropDown(anchor, 0, -(anchor.height + card.measuredHeight + dp(8)))
+        } catch (_: Throwable) {
+            activeCandidatePopup = null
+        }
+    }
+
     private fun makeCandidateView(
         text: String,
         isFirst: Boolean,
         cfg: RenderConfig,
-        onLongClick: (() -> Unit)? = null,
+        onLongClickWithView: ((View) -> Unit)? = null,
         onClick: () -> Unit
     ): TextView {
         val display = if (text.contains('\n')) {
@@ -1441,10 +1641,10 @@ class KeyboardViewRenderer(
                 callbacks.feedback()
                 onClick()
             }
-            if (onLongClick != null) {
-                setOnLongClickListener {
+            if (onLongClickWithView != null) {
+                setOnLongClickListener { v ->
                     callbacks.feedback()
-                    onLongClick()
+                    onLongClickWithView(v)
                     true
                 }
             }

@@ -9,7 +9,8 @@ class InputStateMachine(
     private val engine: PinyinEngine,
     private val freqStore: WordFreqStore,
     initialEnglish: Boolean = false,
-    private val quickPhrasesProvider: () -> String = { "" }
+    private val quickPhrasesProvider: () -> String = { "" },
+    private val fuzzyEnabledProvider: () -> Boolean = { false }
 ) {
     enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES, EDIT, RPG, BOMB, DRAFT, MAGIC, RECEIPT, MAILBOX, EXCERPT, STUDY, HUG }
     enum class StudyTab { DICT, IDIOM, POEM }
@@ -72,6 +73,8 @@ class InputStateMachine(
     var currentCandidates: List<Candidate> = emptyList()
         private set
     var nextWordSuggestions: List<String> = emptyList()
+        private set
+    var lastCommittedWord: String = ""
         private set
 
     private val rawPinyin = StringBuilder()
@@ -388,6 +391,7 @@ class InputStateMachine(
             isCandidatesExpanded = false
             preedit = ""
             currentCandidates = emptyList()
+            lastCommittedWord = if (isPasswordField) "" else cand.text
             nextWordSuggestions = if (isPasswordField) emptyList() else engine.getNextWordSuggestions(cand.text)
             Output(effects, if (wasExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
         } else {
@@ -405,6 +409,12 @@ class InputStateMachine(
         }
         nextWordSuggestions = if (isPasswordField) emptyList() else engine.getNextWordSuggestions(word)
         return Output(listOf(Effect.CommitText(word)), RenderScope.TOP_BAR)
+    }
+
+    fun clearLastCommittedWord(): Output {
+        if (lastCommittedWord.isEmpty()) return Output()
+        lastCommittedWord = ""
+        return Output(render = RenderScope.TOP_BAR)
     }
 
     fun onClearComposing(): Output {
@@ -425,6 +435,19 @@ class InputStateMachine(
             refreshCandidatesForRaw(raw, limit = if (isCandidatesExpanded) 160 else 48)
         }
         return Output(render = RenderScope.ALL)
+    }
+
+    /** Boosts a candidate strongly in personal history so it rises to the top of its tier. */
+    fun onPinCandidate(word: String): Output {
+        if (word.isEmpty() || isPasswordField) return Output()
+        repeat(8) { freqStore.boostWord(word) }
+        if (rawPinyin.isNotEmpty()) {
+            val raw = rawPinyin.toString()
+            if (!CommandEngine.isCommandPrefix(raw)) {
+                refreshCandidatesForRaw(raw, limit = if (isCandidatesExpanded) 160 else 48)
+            }
+        }
+        return Output(render = if (isCandidatesExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
     }
 
     /** Removes a candidate word from personal frequency history and refreshes current results. */
@@ -498,7 +521,7 @@ class InputStateMachine(
             currentCandidates = CommandEngine.evaluateCommand(raw)
             return
         }
-        val qr = engine.query(raw, limit = limit)
+        val qr = engine.query(raw, limit = limit, fuzzyEnabled = fuzzyEnabledProvider())
         preedit = qr.preedit
         val phraseHits = QuickPhrases.matchByCode(quickPhrasesProvider(), raw)
             .mapIndexed { idx, txt -> Candidate(txt, raw.length, 980.0 - idx) }
@@ -548,6 +571,7 @@ class InputStateMachine(
         preedit = ""
         currentCandidates = emptyList()
         nextWordSuggestions = emptyList()
+        lastCommittedWord = ""
         isCandidatesExpanded = false
         awaitingComposingAck = false
     }

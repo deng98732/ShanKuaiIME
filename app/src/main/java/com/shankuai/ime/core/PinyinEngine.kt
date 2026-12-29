@@ -311,7 +311,7 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
     }
 
     /** Single-pass segmentation + candidate generation (avoids double-segmenting per keystroke). */
-    fun query(rawInput: String, limit: Int = 48): QueryResult {
+    fun query(rawInput: String, limit: Int = 48, fuzzyEnabled: Boolean = false): QueryResult {
         val clean = rawInput.lowercase().filter { it in 'a'..'z' }
         if (clean.isEmpty()) return QueryResult("", emptyList(), emptyList())
         if (!isReady) {
@@ -319,8 +319,37 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
         }
         val segs = segment(rawInput)
         val preedit = if (segs.isEmpty()) rawInput else segs.joinToString("'")
-        val candidates = getCandidatesInternal(clean, segs, limit)
-        return QueryResult(preedit, segs, candidates)
+        val primary = getCandidatesInternal(clean, segs, limit)
+        if (!fuzzyEnabled || clean.length < 2) {
+            return QueryResult(preedit, segs, primary)
+        }
+        val hasStrongExact = primary.any { it.consumedLen == clean.length && it.score >= 1000.0 && it.text.length >= 2 }
+        val variants = buildList {
+            if (clean.length >= 2) {
+                addAll(FuzzyPinyinPolicy.fuzzyVariants(clean, maxVariants = 3))
+            }
+            if (!hasStrongExact && clean.length >= 3) {
+                addAll(FuzzyPinyinPolicy.adjacentTypoVariants(clean, validSyllables, maxVariants = 3))
+            }
+        }
+        if (variants.isEmpty()) return QueryResult(preedit, segs, primary)
+        val seen = primary.mapTo(HashSet()) { it.text }
+        val rescue = ArrayList<Candidate>()
+        for (v in variants) {
+            val vExact = exactMap[v] ?: continue
+            val best = vExact.maxByOrNull { it.freq + freqStore.getUserBoost(it.word) * 500 } ?: continue
+            if (seen.add(best.word)) {
+                val baseScore = if (hasStrongExact) 920.0 else 960.0
+                rescue += Candidate(
+                    text = best.word,
+                    consumedLen = clean.length,
+                    score = baseScore + ln(best.freq.toDouble() + 1.0)
+                )
+            }
+        }
+        if (rescue.isEmpty()) return QueryResult(preedit, segs, primary)
+        val merged = (primary + rescue).sortedByDescending { it.score }.distinctBy { it.text }.take(limit)
+        return QueryResult(preedit, segs, merged)
     }
 
     fun getCandidates(rawInput: String, limit: Int = 40): List<Candidate> {

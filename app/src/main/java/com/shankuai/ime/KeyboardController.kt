@@ -80,9 +80,11 @@ class KeyboardController(
         engine = engine,
         freqStore = prefs,
         initialEnglish = prefs.isEnglishDefault,
-        quickPhrasesProvider = { prefs.quickPhrasesRaw }
+        quickPhrasesProvider = { prefs.quickPhrasesRaw },
+        fuzzyEnabledProvider = { prefs.fuzzyPinyinEnabled }
     )
     private val popup = KeyPopupHelper(context)
+    private val calmSound = CalmKeySound(context)
     private val renderer = KeyboardViewRenderer(context, this)
     private val clipboardHistory = ClipboardHistory(maxItems = 25)
     private val bombSession = com.shankuai.ime.core.WordTileBomb.Session()
@@ -821,6 +823,7 @@ class KeyboardController(
             clipboardManager?.removePrimaryClipChangedListener(clipListener)
         } catch (_: Throwable) {
         }
+        calmSound.release()
         popup.release()
     }
 
@@ -1013,6 +1016,7 @@ class KeyboardController(
                     }
                     is InputStateMachine.Effect.PerformEditAction -> listener.onEditorEditAction(effect.action)
                     InputStateMachine.Effect.Enter -> {
+                        calmSound.playTail(prefs.keySoundStyle)
                         if (draftSession.isCapturing && !state.isPasswordField) {
                             draftSession.newline()
                             prefs.draftPadRaw = draftSession.serialize()
@@ -1242,6 +1246,46 @@ class KeyboardController(
         receiptTracker.recordCommit(cand.text, android.os.SystemClock.uptimeMillis(), todayDayKey(), state.isPasswordField)
         prefs.typingReceiptRaw = receiptTracker.serialize()
         apply(state.onCommitCandidate(cand))
+    }
+
+    override fun onPinCandidate(word: String) {
+        apply(state.onPinCandidate(word))
+        try {
+            Toast.makeText(context, "已置顶「$word」", Toast.LENGTH_SHORT).show()
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun onCommitSplitChar(ch: String) {
+        commitOrDraft(ch)
+        awardMascotXp(1)
+        apply(state.onClearComposing())
+    }
+
+    override fun getToneSticker(): com.shankuai.ime.core.ToneSticker.Suggestion? {
+        if (!prefs.toneStickerEnabled || state.hasComposing || state.isPasswordField) return null
+        return com.shankuai.ime.core.ToneSticker.suggestFor(state.lastCommittedWord, state.isPasswordField)
+    }
+
+    override fun onApplyToneSticker(sticker: com.shankuai.ime.core.ToneSticker.Suggestion) {
+        val codePoints = sticker.trigger.codePointCount(0, sticker.trigger.length)
+        if (draftSession.isCapturing && !state.isPasswordField) {
+            repeat(codePoints) { draftSession.backspace() }
+            commitOrDraft(sticker.warmText)
+        } else {
+            listener.onBeginBatchEdit()
+            try {
+                repeat(codePoints) { listener.onBackspace() }
+                commitOrDraft(sticker.warmText)
+            } finally {
+                listener.onEndBatchEdit()
+            }
+        }
+        awardMascotXp(1)
+        if (::mascotView.isInitialized) {
+            mascotView.triggerQuietMood(MascotView.Mood.HAPPY, 900L)
+        }
+        apply(state.clearLastCommittedWord())
     }
 
     override fun onForgetCandidate(word: String) {
@@ -1722,7 +1766,10 @@ class KeyboardController(
             } catch (_: Throwable) {
             }
         }
-        if (prefs.sound) {
+        val soundStyle = prefs.keySoundStyle
+        if (soundStyle != Prefs.SOUND_QUIET) {
+            calmSound.playKey(soundStyle)
+        } else if (prefs.sound) {
             try {
                 val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                 am?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, -1f)

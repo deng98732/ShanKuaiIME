@@ -481,6 +481,30 @@ class MainActivity : Activity() {
                 buildUi()
             }
         )
+        styleCard.addView(divider())
+        styleCard.addView(makeSwitchRow("模糊拼音与手滑容错", "照顾南北口音（z/zh、n/l、in/ing）和邻键按歪", prefs.fuzzyPinyinEnabled) { checked ->
+            prefs.fuzzyPinyinEnabled = checked
+        })
+        styleCard.addView(divider())
+        styleCard.addView(makeSwitchRow("语气小贴纸", "发出「收到」「好的」等短词时悄悄提供温柔替换贴纸", prefs.toneStickerEnabled) { checked ->
+            prefs.toneStickerEnabled = checked
+        })
+        styleCard.addView(divider())
+        styleCard.addView(
+            makeOptionGroup(
+                "按键音色（SoundPool 预合成，零延迟）",
+                listOf(
+                    Prefs.SOUND_QUIET to "安静",
+                    Prefs.SOUND_PAPER to "翻纸",
+                    Prefs.SOUND_WOOD to "暖木",
+                    Prefs.SOUND_SWITCH to "短轴"
+                ),
+                prefs.keySoundStyle
+            ) { style ->
+                prefs.keySoundStyle = style
+                buildUi()
+            }
+        )
         content.addView(styleCard)
 
         // Vertical-only entrance bounce tuning card

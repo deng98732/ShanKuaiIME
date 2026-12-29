@@ -260,6 +260,18 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
                         f"[appearance-sync] KeyboardController.kt: AppearanceKey missing `{field}`. "
                         "Track every RenderConfig appearance field in AppearanceKey so settings refresh on reopen."
                     )
+        if "calmSound" in ctext and "calmSound.release()" not in ctext:
+            errors.append(
+                "[soundpool-lifecycle] KeyboardController.kt: CalmKeySound must call calmSound.release() in onDestroy()."
+            )
+
+    engine = root / "app/src/main/java/com/shankuai/ime/core/PinyinEngine.kt"
+    if engine.is_file():
+        etext = read_text(engine)
+        if "fuzzyEnabled: Boolean = false" not in etext:
+            errors.append(
+                "[fuzzy-safety] PinyinEngine.kt: query() must keep fuzzyEnabled defaulting to false so exact core tests stay deterministic."
+            )
 
 
 def check_readme_test_counts(root: Path, errors: list[str]) -> None:
