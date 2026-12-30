@@ -35,9 +35,18 @@ class TypingWeatherTest {
         repeat(500) {
             val m = modes[rng.nextInt(modes.size)]
             list = list + TypingWeather.spawnParticle(m, rng.nextFloat())
-            list = TypingWeather.stepParticles(list, dtSec = 0.033f, maxParticles = 24)
-            assertTrue("Particle count exceeded cap", list.size <= 24)
-            assertTrue(list.all { it.x.isFinite() && it.y.isFinite() && it.life in 0f..1f })
+            list = TypingWeather.stepParticles(list, dtSec = 0.033f, maxParticles = 36)
+            assertTrue("Particle count exceeded cap", list.size <= 36)
+            assertTrue(list.all { it.x.isFinite() && it.y.isFinite() && it.life in 0f..1f && it.depth > 0f })
         }
+    }
+
+    @Test
+    fun rainSpansFullWidthAndIntensityMapsKeyAlpha() {
+        val samples = (0..10).map { TypingWeather.spawnParticle(TypingWeather.Mode.CLOUD, it / 10f).x }
+        assertTrue("Expected rain across left & right sides", samples.minOrNull()!! < 0.1f && samples.maxOrNull()!! > 0.9f)
+        assertEquals(255, TypingWeather.keyAlphaForIntensity(TypingWeather.Intensity.OFF))
+        assertTrue(TypingWeather.keyAlphaForIntensity(TypingWeather.Intensity.SOFT) in 200..235)
+        assertTrue(TypingWeather.keyAlphaForIntensity(TypingWeather.Intensity.VIVID) in 180..210)
     }
 }

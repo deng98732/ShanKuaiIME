@@ -135,6 +135,7 @@ class KeyboardController(
         val showExtraTools: Boolean,
         val sunnySeniorMode: Boolean,
         val oneHandMode: String,
+        val weatherIntensity: String,
         val mascotLevel: Int
     )
     private var lastAppearanceKey: AppearanceKey? = null
@@ -293,7 +294,8 @@ class KeyboardController(
         showHintDigits = prefs.showHintDigits,
         showExtraTools = prefs.extraToolsEnabled,
         sunnySeniorMode = prefs.sunnySeniorMode,
-        oneHandMode = prefs.oneHandMode
+        oneHandMode = prefs.oneHandMode,
+        weatherIntensity = com.shankuai.ime.core.TypingWeather.Intensity.fromPref(prefs.weatherIntensity)
     )
 
     fun createView(): View {
@@ -432,6 +434,7 @@ class KeyboardController(
         }
         weatherView = WeatherBackdropView(context).apply {
             applyTheme(theme)
+            setIntensity(com.shankuai.ime.core.TypingWeather.Intensity.fromPref(prefs.weatherIntensity))
             setActive(prefs.weatherEnabled)
             // Height starts at 0 and mirrors bodyContainer's measured height strictly
             // so the weather layer can NEVER expand the IME window.
@@ -496,6 +499,7 @@ class KeyboardController(
             showExtraTools = prefs.extraToolsEnabled,
             sunnySeniorMode = prefs.sunnySeniorMode,
             oneHandMode = prefs.oneHandMode,
+            weatherIntensity = prefs.weatherIntensity,
             mascotLevel = MascotPet.stageForXp(prefs.mascotXp).level
         )
     }
@@ -532,6 +536,7 @@ class KeyboardController(
         }
         if (::weatherView.isInitialized) {
             weatherView.applyTheme(theme)
+            weatherView.setIntensity(com.shankuai.ime.core.TypingWeather.Intensity.fromPref(prefs.weatherIntensity))
             weatherView.setActive(prefs.weatherEnabled)
         }
         if (::mascotView.isInitialized) {
@@ -1563,13 +1568,20 @@ class KeyboardController(
     }
 
     override fun onToggleWeather() {
-        prefs.weatherEnabled = !prefs.weatherEnabled
-        if (::weatherView.isInitialized) {
-            weatherView.setActive(prefs.weatherEnabled)
-            if (prefs.weatherEnabled) updateWeatherMode()
+        val cur = com.shankuai.ime.core.TypingWeather.Intensity.fromPref(prefs.weatherIntensity)
+        val next = when (cur) {
+            com.shankuai.ime.core.TypingWeather.Intensity.OFF -> com.shankuai.ime.core.TypingWeather.Intensity.SOFT
+            com.shankuai.ime.core.TypingWeather.Intensity.SOFT -> com.shankuai.ime.core.TypingWeather.Intensity.VIVID
+            com.shankuai.ime.core.TypingWeather.Intensity.VIVID -> com.shankuai.ime.core.TypingWeather.Intensity.OFF
         }
-        showMascotBubble(if (prefs.weatherEnabled) "天气窗开启~" else "天气窗已关闭", autoHideMs = 1200L)
-        applyRender(InputStateMachine.RenderScope.TOP_BAR)
+        prefs.weatherIntensity = next.prefValue
+        if (::weatherView.isInitialized) {
+            weatherView.setIntensity(next)
+            weatherView.setActive(next != com.shankuai.ime.core.TypingWeather.Intensity.OFF)
+            if (next != com.shankuai.ime.core.TypingWeather.Intensity.OFF) updateWeatherMode()
+        }
+        showMascotBubble("天气窗：${next.label}", autoHideMs = 1200L)
+        applyRender(InputStateMachine.RenderScope.ALL)
     }
 
     override fun getSmartClipSuggestion(): com.shankuai.ime.core.SmartClipSuggester.Suggestion? {

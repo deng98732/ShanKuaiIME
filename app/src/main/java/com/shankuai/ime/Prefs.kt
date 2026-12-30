@@ -38,6 +38,19 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getBoolean(KEY_WEATHER, true)
         set(value) = sp.edit().putBoolean(KEY_WEATHER, value).apply()
 
+    var weatherIntensity: String
+        get() = sp.getString(
+            KEY_WEATHER_INTENSITY,
+            if (weatherEnabled) com.shankuai.ime.core.TypingWeather.Intensity.SOFT.prefValue
+            else com.shankuai.ime.core.TypingWeather.Intensity.OFF.prefValue
+        ) ?: com.shankuai.ime.core.TypingWeather.Intensity.SOFT.prefValue
+        set(value) {
+            sp.edit()
+                .putString(KEY_WEATHER_INTENSITY, value)
+                .putBoolean(KEY_WEATHER, value != com.shankuai.ime.core.TypingWeather.Intensity.OFF.prefValue)
+                .apply()
+        }
+
     var typingReceiptRaw: String
         get() = sp.getString(KEY_TYPING_RECEIPT, "").orEmpty()
         set(value) = sp.edit().putString(KEY_TYPING_RECEIPT, value).apply()
@@ -265,6 +278,7 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_SOUND = "sound"
         const val KEY_HINTS = "show_hints"
         const val KEY_WEATHER = "weather_enabled"
+        const val KEY_WEATHER_INTENSITY = "weather_intensity"
         const val KEY_TYPING_RECEIPT = "typing_receipt_today"
         const val KEY_TIME_MAILBOX = "time_mailbox_letters"
         const val KEY_EXCERPT_POCKET = "excerpt_pocket_items"

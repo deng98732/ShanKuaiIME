@@ -254,7 +254,7 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
         key_block = re.search(r"private data class AppearanceKey\(([\s\S]*?)\)", ctext)
         if key_block:
             ktext = key_block.group(1)
-            for field in ("ambientSlot", "sunnySeniorMode", "oneHandMode", "showExtraTools"):
+            for field in ("ambientSlot", "sunnySeniorMode", "oneHandMode", "showExtraTools", "weatherIntensity"):
                 if field not in ktext:
                     errors.append(
                         f"[appearance-sync] KeyboardController.kt: AppearanceKey missing `{field}`. "
@@ -296,6 +296,14 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
             errors.append(
                 "[soundpool-threadsafe] CalmKeySound.kt: must use ConcurrentHashMap and setOnLoadCompleteListener "
                 "so async SoundPool loads never race with main-thread taps."
+            )
+
+    weather = root / "app/src/main/java/com/shankuai/ime/WeatherBackdropView.kt"
+    if weather.is_file():
+        wtext = read_text(weather)
+        if "fun dp(" not in wtext or "stopLoop()" not in wtext:
+            errors.append(
+                "[weather-dp-scale] WeatherBackdropView.kt: particle sizes must scale with dp() and call stopLoop() on detach."
             )
 
     engine = root / "app/src/main/java/com/shankuai/ime/core/PinyinEngine.kt"

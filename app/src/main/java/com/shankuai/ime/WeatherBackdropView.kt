@@ -2,35 +2,55 @@ package com.shankuai.ime
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.SystemClock
 import android.view.View
 import com.shankuai.ime.core.TypingWeather
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Lightweight, non-interactive pixel weather backdrop rendered behind the key rows.
+ * Full-width, dp-scaled atmospheric weather stage rendered behind frosted translucent keys.
+ * Uses depth-layered particles, soft drifting clouds, diagonal sunbeams, and warm lamp glow.
  * Pauses frame callbacks automatically when hidden or detached to preserve battery.
  */
 class WeatherBackdropView(context: Context) : View(context) {
 
-    private val paint = Paint().apply {
+    private val density = context.resources.displayMetrics.density
+    private fun dp(v: Float): Float = v * density
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        isAntiAlias = false
+    }
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(1.2f)
     }
     private val lampPaint = Paint()
+    private val skyWashPaint = Paint()
 
     private var mode: TypingWeather.Mode = TypingWeather.Mode.SNOW
+    private var intensity: TypingWeather.Intensity = TypingWeather.Intensity.SOFT
+    private var isDarkTheme: Boolean = false
     private var snowColor: Int = 0
     private var flowColor: Int = 0
     private var rainColor: Int = 0
+    private var cloudColor: Int = 0
+    private var sunColor: Int = 0
+    private var starColor: Int = 0
     private var lampColor: Int = 0
     private var particles: List<TypingWeather.Particle> = emptyList()
     private var running = false
     private var active = true
     private var lastFrameMs = 0L
+    private var elapsedSec = 0f
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -38,20 +58,27 @@ class WeatherBackdropView(context: Context) : View(context) {
             val now = SystemClock.uptimeMillis()
             val dt = if (lastFrameMs == 0L) 0.033f else ((now - lastFrameMs).coerceIn(16L, 64L) / 1000f)
             lastFrameMs = now
+            elapsedSec += dt
 
-            val spawnProb = when (mode) {
-                TypingWeather.Mode.FLOW -> 0.28f
-                TypingWeather.Mode.CLOUD -> 0.22f
-                TypingWeather.Mode.SNOW, TypingWeather.Mode.NIGHT_LAMP -> 0.08f
+            val maxCount = when (intensity) {
+                TypingWeather.Intensity.OFF -> 0
+                TypingWeather.Intensity.SOFT -> 32
+                TypingWeather.Intensity.VIVID -> 42
             }
-            val next = if (particles.size < 22 && Random.nextFloat() < spawnProb) {
+            val spawnProb = when (mode) {
+                TypingWeather.Mode.FLOW -> 0.45f
+                TypingWeather.Mode.CLOUD -> 0.65f
+                TypingWeather.Mode.SNOW -> 0.28f
+                TypingWeather.Mode.NIGHT_LAMP -> 0.16f
+            }
+            val next = if (particles.size < maxCount && Random.nextFloat() < spawnProb) {
                 particles + TypingWeather.spawnParticle(mode, Random.nextFloat())
             } else {
                 particles
             }
-            particles = TypingWeather.stepParticles(next, dt, maxParticles = 24)
+            particles = TypingWeather.stepParticles(next, dt, maxParticles = maxCount.coerceAtLeast(1))
             invalidate()
-            postDelayed(this, 48L) // ~20fps subtle ambient shimmer — zero jank, tiny battery cost
+            postDelayed(this, 40L) // ~25fps smooth ambience, pauses immediately when hidden
         }
     }
 
@@ -62,37 +89,68 @@ class WeatherBackdropView(context: Context) : View(context) {
     }
 
     fun applyTheme(theme: KeyboardTheme) {
-        snowColor = withAlpha(theme.keyHintText, if (theme.isDark) 72 else 46)
-        flowColor = withAlpha(theme.bubbleBorder, if (theme.isDark) 130 else 86)
-        rainColor = withAlpha(theme.accent, if (theme.isDark) 110 else 68)
-        lampColor = withAlpha(theme.bubbleBorder, if (theme.isDark) 84 else 40)
-        rebuildLampShader()
+        isDarkTheme = theme.isDark
+        snowColor = withAlpha(if (theme.isDark) 0xFFF5EDE6.toInt() else 0xFFFFFFFF.toInt(), if (theme.isDark) 175 else 215)
+        flowColor = withAlpha(theme.bubbleBorder, if (theme.isDark) 175 else 135)
+        rainColor = withAlpha(if (theme.isDark) 0xFF93C5FD.toInt() else theme.accent, if (theme.isDark) 150 else 108)
+        cloudColor = withAlpha(if (theme.isDark) 0xFFCBD5E1.toInt() else 0xFFFFFFFF.toInt(), if (theme.isDark) 58 else 140)
+        sunColor = withAlpha(0xFFFBBF24.toInt(), if (theme.isDark) 74 else 118)
+        starColor = withAlpha(0xFFFDE68A.toInt(), 210)
+        lampColor = withAlpha(theme.bubbleBorder, if (theme.isDark) 148 else 92)
+        rebuildShaders()
+        invalidate()
+    }
+
+    fun setIntensity(next: TypingWeather.Intensity) {
+        if (intensity == next) return
+        intensity = next
+        if (intensity == TypingWeather.Intensity.OFF) {
+            particles = emptyList()
+            stopLoop()
+        } else {
+            seedInitialParticles()
+            if (active && isAttachedToWindow && !running) startLoop()
+        }
         invalidate()
     }
 
     fun setMode(newMode: TypingWeather.Mode) {
         if (mode != newMode) {
             mode = newMode
-            if (newMode == TypingWeather.Mode.FLOW || newMode == TypingWeather.Mode.CLOUD) {
-                val burst = List(4) { TypingWeather.spawnParticle(newMode, Random.nextFloat()) }
-                particles = TypingWeather.stepParticles(particles + burst, 0f, maxParticles = 24)
-            }
+            seedInitialParticles()
+            rebuildShaders()
             invalidate()
         }
     }
 
+    private fun seedInitialParticles() {
+        val count = when (intensity) {
+            TypingWeather.Intensity.OFF -> 0
+            TypingWeather.Intensity.SOFT -> 14
+            TypingWeather.Intensity.VIVID -> 22
+        }
+        particles = List(count) { i ->
+            val p = TypingWeather.spawnParticle(mode, Random.nextFloat())
+            p.copy(y = (i.toFloat() / count.coerceAtLeast(1)))
+        }
+    }
+
     fun setActive(enabled: Boolean) {
-        active = enabled
-        if (enabled && isAttachedToWindow && !running) {
+        active = enabled && intensity != TypingWeather.Intensity.OFF
+        if (active && isAttachedToWindow && !running) {
+            if (particles.isEmpty()) seedInitialParticles()
             startLoop()
-        } else if (!enabled) {
+        } else if (!active) {
             stopLoop()
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (active) startLoop()
+        if (active && intensity != TypingWeather.Intensity.OFF) {
+            if (particles.isEmpty()) seedInitialParticles()
+            startLoop()
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -112,17 +170,27 @@ class WeatherBackdropView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        rebuildLampShader()
+        rebuildShaders()
     }
 
-    private fun rebuildLampShader() {
+    private fun rebuildShaders() {
         if (width <= 0 || height <= 0) return
-        val cx = width - 48f
-        val cy = 28f
-        val radius = (height * 0.85f).coerceAtLeast(100f)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val radius = (maxOf(w, h) * 0.72f).coerceAtLeast(dp(140f))
         lampPaint.shader = RadialGradient(
-            cx, cy, radius,
+            w * 0.88f, h * 0.14f, radius,
             lampColor, 0x00000000, Shader.TileMode.CLAMP
+        )
+        val washStart = when (mode) {
+            TypingWeather.Mode.CLOUD -> withAlpha(if (isDarkTheme) 0xFF334155.toInt() else 0xFF94A3B8.toInt(), if (isDarkTheme) 72 else 58)
+            TypingWeather.Mode.FLOW -> withAlpha(0xFFFB923C.toInt(), if (isDarkTheme) 56 else 74)
+            TypingWeather.Mode.SNOW -> withAlpha(if (isDarkTheme) 0xFF475569.toInt() else 0xFFFDE68A.toInt(), if (isDarkTheme) 56 else 92)
+            TypingWeather.Mode.NIGHT_LAMP -> 0x00000000
+        }
+        skyWashPaint.shader = LinearGradient(
+            0f, 0f, w * 0.85f, h,
+            washStart, 0x00000000, Shader.TileMode.CLAMP
         )
     }
 
@@ -130,7 +198,7 @@ class WeatherBackdropView(context: Context) : View(context) {
         running = true
         lastFrameMs = 0L
         removeCallbacks(tickRunnable)
-        postDelayed(tickRunnable, 48L)
+        postDelayed(tickRunnable, 40L)
     }
 
     private fun stopLoop() {
@@ -142,34 +210,75 @@ class WeatherBackdropView(context: Context) : View(context) {
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
+        if (w <= 0f || h <= 0f || intensity == TypingWeather.Intensity.OFF) return
+        val eff = TypingWeather.effectScaleForIntensity(intensity)
 
+        // 1. Unified atmospheric sky wash or warm night lamp cone
         if (mode == TypingWeather.Mode.NIGHT_LAMP) {
+            lampPaint.alpha = (255 * eff.coerceAtMost(1f)).toInt()
             canvas.drawRect(0f, 0f, w, h, lampPaint)
-            paint.color = withAlpha(lampColor, 170)
-            canvas.drawRect(w - 56f, 20f, w - 40f, 34f, paint)
-        } else if (mode == TypingWeather.Mode.CLOUD) {
-            paint.color = withAlpha(snowColor, 95)
-            canvas.drawRect(18f, 6f, 84f, 20f, paint)
-            canvas.drawRect(30f, 0f, 70f, 12f, paint)
+            // Soft tiny glowing lamp bulb indicator near top-right corner
+            paint.color = scaleAlpha(starColor, 0.72f * eff)
+            canvas.drawCircle(w * 0.88f, dp(14f), dp(5.5f), paint)
+        } else {
+            skyWashPaint.alpha = (255 * eff.coerceAtMost(1f)).toInt()
+            canvas.drawRect(0f, 0f, w, h, skyWashPaint)
         }
 
+        // 2. Full-width drifting rounded clouds during overcast rain
+        if (mode == TypingWeather.Mode.CLOUD) {
+            val drift = (elapsedSec * dp(12f)) % (w + dp(140f))
+            paint.color = scaleAlpha(cloudColor, eff)
+            for (i in 0 until 4) {
+                val cx = ((drift + i * w * 0.34f) % (w + dp(140f))) - dp(70f)
+                val cy = dp(4f + (i % 2) * 8f)
+                canvas.drawRoundRect(cx, cy, cx + dp(84f), cy + dp(20f), dp(10f), dp(10f), paint)
+                canvas.drawRoundRect(cx + dp(16f), cy - dp(7f), cx + dp(62f), cy + dp(12f), dp(9f), dp(9f), paint)
+            }
+            // Faint bottom-edge rain ripples
+            ripplePaint.color = scaleAlpha(rainColor, 0.45f * eff)
+            val rp = (elapsedSec * 0.9f) % 1f
+            val rx1 = w * 0.28f
+            val rx2 = w * 0.71f
+            canvas.drawOval(rx1 - dp(12f * rp), h - dp(8f), rx1 + dp(12f * rp), h - dp(2f), ripplePaint)
+            canvas.drawOval(rx2 - dp(10f * (1f - rp)), h - dp(10f), rx2 + dp(10f * (1f - rp)), h - dp(4f), ripplePaint)
+        }
+
+        // 3. Depth-layered dp-scaled particles spanning the entire keyboard
         for (p in particles) {
             val px = p.x * w
             val py = p.y * h
-            val alphaScale = p.life.coerceIn(0f, 1f)
+            val lifeAlpha = p.life.coerceIn(0f, 1f) * eff
             when (p.kind) {
                 TypingWeather.Mode.FLOW -> {
-                    paint.color = scaleAlpha(flowColor, alphaScale)
-                    canvas.drawRect(px, py, px + 18f, py + 4f, paint)
+                    paint.color = scaleAlpha(flowColor, lifeAlpha)
+                    val len = dp(20f * p.depth)
+                    val th = dp(2.8f * p.depth)
+                    canvas.drawRoundRect(px, py, px + len, py + th, th * 0.5f, th * 0.5f, paint)
                 }
                 TypingWeather.Mode.CLOUD -> {
-                    paint.color = scaleAlpha(rainColor, alphaScale)
-                    canvas.drawRect(px, py, px + 3f, py + 11f, paint)
+                    linePaint.color = scaleAlpha(rainColor, lifeAlpha)
+                    linePaint.strokeWidth = dp(1.5f * p.depth)
+                    val dx = -dp(4.5f * p.depth)
+                    val dy = dp(15f * p.depth)
+                    canvas.drawLine(px, py, px + dx, py + dy, linePaint)
                 }
-                TypingWeather.Mode.SNOW, TypingWeather.Mode.NIGHT_LAMP -> {
-                    paint.color = scaleAlpha(snowColor, alphaScale)
-                    canvas.drawRect(px, py, px + 5f, py + 5f, paint)
+                TypingWeather.Mode.NIGHT_LAMP -> {
+                    val twinkle = (0.4f + 0.6f * sin(elapsedSec * 2.4f + p.phase)).coerceIn(0f, 1f)
+                    paint.color = scaleAlpha(starColor, twinkle * lifeAlpha)
+                    val s = dp(2.4f * p.depth)
+                    canvas.drawCircle(px, py, s, paint)
+                }
+                TypingWeather.Mode.SNOW -> {
+                    val sway = sin(elapsedSec * 1.9f + p.phase) * dp(5f * p.depth)
+                    paint.color = scaleAlpha(snowColor, lifeAlpha)
+                    val r = dp(2.5f * p.depth)
+                    canvas.drawCircle(px + sway, py, r, paint)
+                    // Subtle warm floating sunbeam dust highlight in daytime snow
+                    if (!isDarkTheme && p.depth > 1.05f) {
+                        paint.color = scaleAlpha(sunColor, 0.35f * lifeAlpha)
+                        canvas.drawCircle(px + sway, py, r * 1.7f, paint)
+                    }
                 }
             }
         }
@@ -180,6 +289,6 @@ class WeatherBackdropView(context: Context) : View(context) {
 
     private fun scaleAlpha(color: Int, factor: Float): Int {
         val baseA = (color ushr 24) and 0xFF
-        return withAlpha(color, (baseA * factor).toInt())
+        return withAlpha(color, (baseA * factor.coerceIn(0f, 1.3f)).toInt())
     }
 }

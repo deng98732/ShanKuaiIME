@@ -532,6 +532,21 @@ class MainActivity : Activity() {
         styleCard.addView(divider())
         styleCard.addView(
             makeOptionGroup(
+                "天气透光天窗强度（磨砂透光键帽）",
+                listOf(
+                    com.shankuai.ime.core.TypingWeather.Intensity.OFF.prefValue to "关闭",
+                    com.shankuai.ime.core.TypingWeather.Intensity.SOFT.prefValue to "柔和",
+                    com.shankuai.ime.core.TypingWeather.Intensity.VIVID.prefValue to "明显"
+                ),
+                prefs.weatherIntensity
+            ) { level ->
+                prefs.weatherIntensity = level
+                buildUi()
+            }
+        )
+        styleCard.addView(divider())
+        styleCard.addView(
+            makeOptionGroup(
                 "按键音色（SoundPool 预合成，零延迟）",
                 listOf(
                     Prefs.SOUND_QUIET to "安静",

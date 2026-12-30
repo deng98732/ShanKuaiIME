@@ -176,8 +176,14 @@ class KeyboardViewRenderer(
         val showHintDigits: Boolean,
         val showExtraTools: Boolean = false,
         val sunnySeniorMode: Boolean = false,
-        val oneHandMode: String = Prefs.ONE_HAND_OFF
+        val oneHandMode: String = Prefs.ONE_HAND_OFF,
+        val weatherIntensity: com.shankuai.ime.core.TypingWeather.Intensity = com.shankuai.ime.core.TypingWeather.Intensity.OFF
     )
+
+    private fun frosted(color: Int, cfg: RenderConfig): Int {
+        val alpha = com.shankuai.ime.core.TypingWeather.keyAlphaForIntensity(cfg.weatherIntensity)
+        return if (alpha >= 255) color else (color and 0x00FFFFFF) or (alpha shl 24)
+    }
 
     /**
      * Renders the dynamic top bar content next to the persistent [MascotView] slot.
@@ -1194,7 +1200,7 @@ class KeyboardViewRenderer(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), dp(11), dp(10), dp(11))
-                background = statefulKeycapDrawable(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
+                background = statefulKeycapDrawable(frosted(cfg.theme.keyBg, cfg), cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
                     height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1754,7 +1760,7 @@ class KeyboardViewRenderer(
     ): View {
         val display = if (state.shiftState > 0) lower.uppercase() else lower
         val container = FrameLayout(context).apply {
-            background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+            background = keycapDrawable(frosted(cfg.theme.keyBg, cfg), cfg.theme.keyLip, 8f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                 setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
             }
@@ -1857,7 +1863,7 @@ class KeyboardViewRenderer(
             setTextColor(cfg.theme.keyText)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = statefulKeycapDrawable(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
+            background = statefulKeycapDrawable(frosted(cfg.theme.keyBg, cfg), cfg.theme.keyBgPressed, cfg.theme.keyLip, 8f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                 setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
             }
@@ -1882,7 +1888,7 @@ class KeyboardViewRenderer(
             setTextColor(cfg.theme.mutedText)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = keycapDrawable(cfg.theme.keyBg, cfg.theme.keyLip, 8f)
+            background = keycapDrawable(frosted(cfg.theme.keyBg, cfg), cfg.theme.keyLip, 8f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                 setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
             }
@@ -1996,7 +2002,7 @@ class KeyboardViewRenderer(
             gravity = Gravity.CENTER
             includeFontPadding = false
             background = statefulKeycapDrawable(
-                if (active) cfg.theme.accent else cfg.theme.keyFuncBg,
+                if (active) cfg.theme.accent else frosted(cfg.theme.keyFuncBg, cfg),
                 if (active) cfg.theme.accentPressed else cfg.theme.keyFuncPressed,
                 if (active) cfg.theme.accentLip else cfg.theme.keyFuncLip,
                 8f
@@ -2020,7 +2026,7 @@ class KeyboardViewRenderer(
             setTextColor(cfg.theme.keyText)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = keycapDrawable(cfg.theme.keyFuncBg, cfg.theme.keyFuncLip, 8f)
+            background = keycapDrawable(frosted(cfg.theme.keyFuncBg, cfg), cfg.theme.keyFuncLip, 8f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                 setMargins(dp(2.5f), dp(1), dp(2.5f), dp(1))
             }
