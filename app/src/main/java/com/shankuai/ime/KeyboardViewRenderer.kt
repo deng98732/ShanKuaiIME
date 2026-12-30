@@ -715,14 +715,14 @@ class KeyboardViewRenderer(
     }
 
     private fun buildExpandedCandidates(state: InputStateMachine, cfg: RenderConfig): View {
-        val kh = keyHeightDp(cfg.heightMode)
+        val kh = effectiveKeyHeightDp(cfg)
         val totalH = dp(kh * 4 + 28)
         val scroll = ScrollView(context).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, totalH)
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         val grid = GridLayout(context).apply {
-            columnCount = 4
+            columnCount = if (cfg.sunnySeniorMode) 3 else 4
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -731,19 +731,23 @@ class KeyboardViewRenderer(
         state.currentCandidates.forEachIndexed { idx, cand ->
             val tv = TextView(context).apply {
                 text = cand.text
-                typeface = cfg.typeface
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-                setTextColor(if (idx == 0) cfg.theme.accentText else cfg.theme.keyText)
+                typeface = if (cfg.sunnySeniorMode) cfg.boldTypeface else cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (cfg.sunnySeniorMode) 20f else 17f)
+                setTextColor(if (idx == 0) cfg.theme.accent else cfg.theme.keyText)
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(6), dp(10), dp(6), dp(10))
-                background = statefulKeycapDrawable(
-                    if (idx == 0) cfg.theme.accent else cfg.theme.keyBg,
-                    if (idx == 0) cfg.theme.accentPressed else cfg.theme.keyBgPressed,
-                    if (idx == 0) cfg.theme.accentLip else cfg.theme.keyLip,
-                    9f
-                )
+                setPadding(dp(6), dp(if (cfg.sunnySeniorMode) 12 else 10), dp(6), dp(if (cfg.sunnySeniorMode) 12 else 10))
+                background = if (idx == 0) {
+                    highlighterCandidateDrawable(cfg.theme)
+                } else {
+                    statefulKeycapDrawable(
+                        frosted(cfg.theme.keyBg, cfg),
+                        cfg.theme.keyBgPressed,
+                        cfg.theme.keyLip,
+                        9f
+                    )
+                }
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
                     height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -754,9 +758,9 @@ class KeyboardViewRenderer(
                     callbacks.feedback()
                     callbacks.onCommitCandidate(cand)
                 }
-                setOnLongClickListener {
+                setOnLongClickListener { v ->
                     callbacks.feedback()
-                    callbacks.onForgetCandidate(cand.text)
+                    showCandidateQuickCard(v, cand.text, cfg)
                     true
                 }
             }
@@ -1102,7 +1106,7 @@ class KeyboardViewRenderer(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(6), dp(4), dp(2))
         }
-        val kh = dp(keyHeightDp(cfg.heightMode))
+        val kh = dp(effectiveKeyHeightDp(cfg))
 
         wrap.addView(makeKeyRow(kh) {
             addView(makeSymbolTapKey("+", 0.9f, cfg))
@@ -1156,7 +1160,7 @@ class KeyboardViewRenderer(
         val totalPages = ((list.size + pageSize - 1) / pageSize).coerceAtLeast(1)
         val safePage = state.symbolsPage.coerceIn(0, totalPages - 1)
         val pageItems = list.drop(safePage * pageSize).take(pageSize)
-        val kh = dp(keyHeightDp(cfg.heightMode))
+        val kh = dp(effectiveKeyHeightDp(cfg))
 
         val rows = pageItems.chunked(10)
         for (rowIdx in 0 until 3) {
@@ -1198,14 +1202,14 @@ class KeyboardViewRenderer(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(6), dp(4), dp(6), dp(2))
         }
-        val kh = keyHeightDp(cfg.heightMode)
+        val kh = effectiveKeyHeightDp(cfg)
         val gridH = dp(kh * 3 + 12)
         val scroll = ScrollView(context).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, gridH)
         }
         val isEmoji = state.emojiTab == InputStateMachine.EmojiTab.EMOJI
         val grid = GridLayout(context).apply {
-            columnCount = if (isEmoji) 8 else 3
+            columnCount = if (isEmoji) (if (cfg.sunnySeniorMode) 6 else 8) else 3
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1215,14 +1219,17 @@ class KeyboardViewRenderer(
         items.forEach { item ->
             val tv = TextView(context).apply {
                 text = item
-                if (!isEmoji) typeface = cfg.typeface
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isEmoji) 22f else 13f)
+                if (!isEmoji) typeface = if (cfg.sunnySeniorMode) cfg.boldTypeface else cfg.typeface
+                setTextSize(
+                    TypedValue.COMPLEX_UNIT_SP,
+                    if (isEmoji) (if (cfg.sunnySeniorMode) 26f else 22f) else (if (cfg.sunnySeniorMode) 15f else 13f)
+                )
                 setTextColor(cfg.theme.keyText)
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(2), dp(8), dp(2), dp(8))
-                background = roundedBg(if (isEmoji) 0x00000000 else cfg.theme.keyBg, 8f)
+                background = roundedBg(if (isEmoji) 0x00000000 else frosted(cfg.theme.keyBg, cfg), 8f)
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
                     height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1260,7 +1267,7 @@ class KeyboardViewRenderer(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(2))
         }
-        val kh = keyHeightDp(cfg.heightMode)
+        val kh = effectiveKeyHeightDp(cfg)
         val listH = dp(kh * 3 + 12)
         val scroll = ScrollView(context).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listH)
@@ -1290,7 +1297,7 @@ class KeyboardViewRenderer(
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(10), dp(8), dp(8), dp(8))
-                    background = statefulKeycapDrawable(cfg.theme.keyBg, cfg.theme.keyBgPressed, cfg.theme.keyLip, 9f)
+                    background = statefulKeycapDrawable(frosted(cfg.theme.keyBg, cfg), cfg.theme.keyBgPressed, cfg.theme.keyLip, 9f)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1313,8 +1320,8 @@ class KeyboardViewRenderer(
                 })
                 row.addView(TextView(context).apply {
                     text = ClipboardHistory.preview(clipText, maxLen = 40)
-                    typeface = cfg.typeface
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+                    typeface = if (cfg.sunnySeniorMode) cfg.boldTypeface else cfg.typeface
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (cfg.sunnySeniorMode) 17f else 14.5f)
                     setTextColor(cfg.theme.keyText)
                     maxLines = 1
                     isSingleLine = true
@@ -1379,7 +1386,7 @@ class KeyboardViewRenderer(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(2))
         }
-        val kh = keyHeightDp(cfg.heightMode)
+        val kh = effectiveKeyHeightDp(cfg)
         val gridH = dp(kh * 3 + 12)
         val scroll = ScrollView(context).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, gridH)
@@ -1425,8 +1432,8 @@ class KeyboardViewRenderer(
             }
             card.addView(TextView(context).apply {
                 text = entry.text
-                typeface = cfg.typeface
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = if (cfg.sunnySeniorMode) cfg.boldTypeface else cfg.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (cfg.sunnySeniorMode) 16.5f else 14f)
                 setTextColor(cfg.theme.keyText)
                 gravity = if (entry.code.isNullOrBlank()) Gravity.CENTER else Gravity.START
                 maxLines = 1
@@ -1458,7 +1465,7 @@ class KeyboardViewRenderer(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(6), dp(8), dp(6), dp(2))
         }
-        val kh = dp(keyHeightDp(cfg.heightMode) + 4)
+        val kh = dp(effectiveKeyHeightDp(cfg) + 4)
 
         wrap.addView(makeKeyRow(kh) {
             addView(makeActionKey("行首", 1f, cfg) {

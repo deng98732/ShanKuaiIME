@@ -329,13 +329,22 @@ class KeyboardController(
         }
     }
 
+    private fun floatingTopDrawable(color: Int, strokeColor: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            val r = dp(12).toFloat()
+            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            setColor(color)
+            if (strokeColor != null) setStroke(dp(1), strokeColor)
+        }
+
     fun createView(): View {
         theme = KeyboardTheme.resolve(context, prefs.themeMode)
         rootLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-            setBackgroundColor(theme.bgTray)
+            background = floatingTopDrawable(theme.bgTray, theme.barDivider)
             setPadding(0, 0, 0, dp(8))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -373,6 +382,7 @@ class KeyboardController(
         topBarWrapper = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
+            background = floatingTopDrawable(theme.barBg)
             clipChildren = false
             clipToPadding = false
             setBackgroundColor(theme.barBg)
@@ -553,9 +563,9 @@ class KeyboardController(
     fun refreshAppearance() {
         if (!::rootLayout.isInitialized) return
         theme = KeyboardTheme.resolve(context, prefs.themeMode)
-        rootLayout.setBackgroundColor(theme.bgTray)
+        rootLayout.background = floatingTopDrawable(theme.bgTray, theme.barDivider)
         listener.onBackgroundColorChanged(theme.bgTray)
-        topBarWrapper.setBackgroundColor(theme.barBg)
+        topBarWrapper.background = floatingTopDrawable(theme.barBg)
         topBarDividerTop.setBackgroundColor(theme.barDivider)
         topBarDividerBottom.setBackgroundColor(theme.barDivider)
         applyBubbleTheme()
