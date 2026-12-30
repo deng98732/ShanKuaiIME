@@ -41,6 +41,9 @@ class GeekModePolicyTest {
             GeekModePolicy.nextToggleMode(GeekModePolicy.ActiveLayout.SPLIT_GEEK)
         )
         assertTrue(GeekModePolicy.GEEK_SHORTCUTS.any { it.label == "=>" })
-        assertTrue(GeekModePolicy.SPLIT_CENTER_SYMBOLS.any { it.label == "{}" })
+        assertTrue(GeekModePolicy.GEEK_SHORTCUTS.any { it.kind == GeekModePolicy.ShortcutKind.CURSOR_UP })
+        assertTrue(GeekModePolicy.GEEK_SHORTCUTS.any { it.kind == GeekModePolicy.ShortcutKind.CURSOR_DOWN })
+        assertTrue(GeekModePolicy.GEEK_SHORTCUTS.any { it.label == "{}" && it.kind == GeekModePolicy.ShortcutKind.PAIR })
+        assertTrue(GeekModePolicy.SPLIT_CENTER_SYMBOLS.any { it.label == "{}" && it.kind == GeekModePolicy.ShortcutKind.PAIR })
     }
 }

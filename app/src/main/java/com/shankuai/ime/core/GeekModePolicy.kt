@@ -3,7 +3,7 @@ package com.shankuai.ime.core
 /**
  * Pure Kotlin layout & shortcut policy for Portrait Warm Paper <-> Landscape Geek Code Mode.
  * Supports both G1 (centered compact coding keyboard) and G2 (split ergonomic thumb keyboard
- * with a narrow center symbol column).
+ * with a narrow center symbol column), plus pair auto-centering and vertical cursor keys.
  */
 object GeekModePolicy {
 
@@ -25,7 +25,15 @@ object GeekModePolicy {
         SPLIT_GEEK
     }
 
-    enum class ShortcutKind { TEXT, CURSOR_LEFT, CURSOR_RIGHT, SWITCH_LAYOUT }
+    enum class ShortcutKind {
+        TEXT,
+        PAIR, // commits payload and moves cursor -1 inside the pair: {|}, (|)
+        CURSOR_LEFT,
+        CURSOR_RIGHT,
+        CURSOR_UP,
+        CURSOR_DOWN,
+        SWITCH_LAYOUT
+    }
 
     data class Shortcut(
         val label: String,
@@ -37,15 +45,20 @@ object GeekModePolicy {
     val GEEK_SHORTCUTS: List<Shortcut> = listOf(
         Shortcut("Tab", "\t"),
         Shortcut("←", kind = ShortcutKind.CURSOR_LEFT, accentMint = true),
+        Shortcut("↓", kind = ShortcutKind.CURSOR_DOWN, accentMint = true),
+        Shortcut("↑", kind = ShortcutKind.CURSOR_UP, accentMint = true),
         Shortcut("→", kind = ShortcutKind.CURSOR_RIGHT, accentMint = true),
+        Shortcut("{}", "{}", kind = ShortcutKind.PAIR),
+        Shortcut("()", "()", kind = ShortcutKind.PAIR),
+        Shortcut("[]", "[]", kind = ShortcutKind.PAIR),
         Shortcut("{", "{"),
         Shortcut("}", "}"),
-        Shortcut("[", "["),
-        Shortcut("]", "]"),
-        Shortcut("(", "("),
-        Shortcut(")", ")"),
+        Shortcut("=", "="),
+        Shortcut("->", "->", accentMint = true),
         Shortcut("=>", "=>", accentMint = true),
+        Shortcut(":", ":"),
         Shortcut(";", ";"),
+        Shortcut("`", "`"),
         Shortcut("\"", "\""),
         Shortcut("'", "'"),
         Shortcut("_", "_"),
@@ -54,8 +67,8 @@ object GeekModePolicy {
     )
 
     val SPLIT_CENTER_SYMBOLS: List<Shortcut> = listOf(
-        Shortcut("{}", "{}"),
-        Shortcut("()", "()"),
+        Shortcut("{}", "{}", kind = ShortcutKind.PAIR),
+        Shortcut("()", "()", kind = ShortcutKind.PAIR),
         Shortcut("=>", "=>", accentMint = true),
         Shortcut(";", ";"),
         Shortcut("//", "//"),

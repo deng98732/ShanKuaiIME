@@ -150,7 +150,11 @@ class KeyboardViewRenderer(
         fun onSetOneHandMode(mode: String) {}
         fun onCycleGeekMode() {}
         fun onGeekCursorMove(steps: Int) {}
+        fun onGeekCursorVertical(steps: Int) {}
+        fun onGeekPairCommit(pair: String) {}
         fun onGeekSymbolCommit(text: String) {}
+        fun onPeekGhost(active: Boolean) {}
+        fun getCursorMirror(): com.shankuai.ime.core.CursorMirrorFormatter.Snapshot? = null
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -842,6 +846,7 @@ class KeyboardViewRenderer(
                 setStroke(dp(1), cfg.theme.barDivider)
             }
         }
+        outer.addView(buildCursorMirrorBar(geekCfg))
         outer.addView(buildGeekShortcutRow(geekCfg))
         outer.addView(buildAlphaKeyboard(state, geekCfg.copy(oneHandMode = Prefs.ONE_HAND_OFF)))
         return outer
@@ -865,6 +870,7 @@ class KeyboardViewRenderer(
                 setStroke(dp(1), cfg.theme.barDivider)
             }
         }
+        outer.addView(buildCursorMirrorBar(geekCfg))
         outer.addView(buildGeekShortcutRow(geekCfg))
 
         val splitRow = LinearLayout(context).apply {
@@ -958,12 +964,93 @@ class KeyboardViewRenderer(
         return outer
     }
 
+    private var activeMirrorText: TextView? = null
+    private var activeMirrorAccent: Int = 0
+
+    fun updateCursorMirror(snap: com.shankuai.ime.core.CursorMirrorFormatter.Snapshot?) {
+        val tv = activeMirrorText ?: return
+        tv.text = formatMirrorSpannable(snap, activeMirrorAccent)
+    }
+
+    private fun formatMirrorSpannable(
+        snap: com.shankuai.ime.core.CursorMirrorFormatter.Snapshot?,
+        accentColor: Int
+    ): CharSequence {
+        if (snap == null) return "🔒 密码框已隐藏镜条"
+        if (snap.before.isEmpty() && snap.after.isEmpty()) return "│"
+        val sb = android.text.SpannableStringBuilder()
+        sb.append(snap.before)
+        val caretStart = sb.length
+        sb.append("│")
+        sb.setSpan(
+            android.text.style.ForegroundColorSpan(accentColor),
+            caretStart,
+            sb.length,
+            android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        sb.append(snap.after)
+        return sb
+    }
+
+    private fun buildCursorMirrorBar(cfg: RenderConfig): View {
+        val t = cfg.theme
+        activeMirrorAccent = t.accent
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(t.barBg)
+                setStroke(dp(1), t.barDivider)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(28)
+            ).apply { bottomMargin = dp(4) }
+        }
+        row.addView(TextView(context).apply {
+            text = "镜条"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextColor(t.accent)
+            setPadding(0, 0, dp(6), 0)
+        })
+        val tv = TextView(context).apply {
+            text = formatMirrorSpannable(callbacks.getCursorMirror(), t.accent)
+            typeface = cfg.typeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(t.keyText)
+            maxLines = 1
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.START
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        activeMirrorText = tv
+        tv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                if (activeMirrorText === tv) activeMirrorText = null
+            }
+        })
+        row.addView(tv)
+        return row
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
     private fun buildGeekShortcutRow(cfg: RenderConfig): View {
-        val scroll = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
+        val t = cfg.theme
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)).apply {
                 bottomMargin = dp(4)
             }
+        }
+        val scroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         }
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -973,7 +1060,47 @@ class KeyboardViewRenderer(
             row.addView(makeGeekChip(sc, cfg, fullWidth = false))
         }
         scroll.addView(row)
-        return scroll
+        bar.addView(scroll)
+
+        // L3: Hold-to-Peek Ghost chip — lets user glance right through the keyboard at host editor
+        val peekChip = TextView(context).apply {
+            text = "◉"
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(t.accent)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(dp(9), dp(2), dp(9), dp(2))
+            background = statefulKeycapDrawable(t.accentSoftBg, t.keyBgPressed, t.keyFuncLip, 6f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(28)
+            ).apply { marginStart = dp(4) }
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) {
+                    callbacks.onPeekGhost(false)
+                }
+            })
+            setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.isPressed = true
+                        callbacks.feedback()
+                        callbacks.onPeekGhost(true)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.isPressed = false
+                        callbacks.onPeekGhost(false)
+                        true
+                    }
+                    else -> true
+                }
+            }
+        }
+        bar.addView(peekChip)
+        return bar
     }
 
     private fun makeGeekChip(sc: GeekModePolicy.Shortcut, cfg: RenderConfig, fullWidth: Boolean): View {
@@ -1005,8 +1132,11 @@ class KeyboardViewRenderer(
                 callbacks.feedback()
                 when (sc.kind) {
                     GeekModePolicy.ShortcutKind.TEXT -> callbacks.onGeekSymbolCommit(sc.payload)
+                    GeekModePolicy.ShortcutKind.PAIR -> callbacks.onGeekPairCommit(sc.payload)
                     GeekModePolicy.ShortcutKind.CURSOR_LEFT -> callbacks.onGeekCursorMove(-1)
                     GeekModePolicy.ShortcutKind.CURSOR_RIGHT -> callbacks.onGeekCursorMove(1)
+                    GeekModePolicy.ShortcutKind.CURSOR_UP -> callbacks.onGeekCursorVertical(-1)
+                    GeekModePolicy.ShortcutKind.CURSOR_DOWN -> callbacks.onGeekCursorVertical(1)
                     GeekModePolicy.ShortcutKind.SWITCH_LAYOUT -> callbacks.onCycleGeekMode()
                 }
             }
@@ -1328,6 +1458,26 @@ class KeyboardViewRenderer(
                     ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
+                val smart = SmartClipSuggester.suggest(clipText, capturedAtMs = 1L, nowMs = 2L)
+                if (smart != null && smart.kind != SmartClipSuggester.Kind.WORD_BOMB) {
+                    row.addView(TextView(context).apply {
+                        text = smart.kind.actionLabel
+                        typeface = cfg.boldTypeface
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                        setTextColor(cfg.theme.accent)
+                        gravity = Gravity.CENTER
+                        setPadding(dp(7), dp(4), dp(7), dp(4))
+                        background = roundedBg(cfg.theme.accentSoftBg, 6f)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { marginStart = dp(5) }
+                        setOnClickListener {
+                            callbacks.feedback()
+                            callbacks.onClipboardItemClick(smart.payload)
+                        }
+                    })
+                }
                 row.addView(TextView(context).apply {
                     text = if (isPinned) "取消" else "置顶"
                     typeface = cfg.typeface

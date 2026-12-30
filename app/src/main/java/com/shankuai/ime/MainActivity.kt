@@ -49,6 +49,7 @@ class MainActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private lateinit var updater: AppUpdater
+    private var soundPreview: CalmKeySound? = null
     private lateinit var rootScroll: ScrollView
     private lateinit var trialInput: EditText
     private lateinit var userCountText: TextView
@@ -84,8 +85,15 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         updater = AppUpdater(this)
+        soundPreview = CalmKeySound(this)
         window.statusBarColor = headerBg
         buildUi()
+    }
+
+    override fun onDestroy() {
+        soundPreview?.release()
+        soundPreview = null
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -573,6 +581,9 @@ class MainActivity : Activity() {
                 prefs.keySoundStyle
             ) { style ->
                 prefs.keySoundStyle = style
+                if (style != Prefs.SOUND_QUIET) {
+                    soundPreview?.playKey(style)
+                }
                 buildUi()
             }
         )

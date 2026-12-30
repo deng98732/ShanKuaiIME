@@ -184,6 +184,25 @@ class ShanKuaiInputMethodService : InputMethodService(), KeyboardController.List
         }
     }
 
+    override fun onMoveCursorVertical(steps: Int) {
+        val keyCode = if (steps < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+        val count = kotlin.math.abs(steps).coerceAtMost(8)
+        repeat(count) {
+            sendDownUpKeyEvents(keyCode)
+        }
+    }
+
+    override fun onGetTextAroundCursor(beforeMax: Int, afterMax: Int): Pair<String, String> {
+        val ic = currentInputConnection ?: return "" to ""
+        return try {
+            val before = ic.getTextBeforeCursor(beforeMax, 0)?.toString().orEmpty()
+            val after = ic.getTextAfterCursor(afterMax, 0)?.toString().orEmpty()
+            before to after
+        } catch (_: Throwable) {
+            "" to ""
+        }
+    }
+
     override fun onEditorEditAction(action: InputStateMachine.EditAction) {
         val ic = currentInputConnection ?: return
         when (action) {

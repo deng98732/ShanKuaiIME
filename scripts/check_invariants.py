@@ -273,6 +273,11 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
                 "[popup-lifecycle] KeyboardController.kt: must call renderer.dismissPopups() in cancelAllTransient() "
                 "so candidate quick-menu PopupWindows never leak past IME hide/destroy."
             )
+        if "onPeekGhost" in ctext and "rootLayout.alpha = 1f" not in ctext:
+            errors.append(
+                "[peek-alpha-restore] KeyboardController.kt: must restore rootLayout.alpha = 1f inside cancelAllTransient() "
+                "so ghost-peek mode never leaves the keyboard stuck translucent."
+            )
 
     rend = root / "app/src/main/java/com/shankuai/ime/KeyboardViewRenderer.kt"
     if rend.is_file():
@@ -311,6 +316,10 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
         if "fun dp(" not in wtext or "stopLoop()" not in wtext:
             errors.append(
                 "[weather-dp-scale] WeatherBackdropView.kt: particle sizes must scale with dp() and call stopLoop() on detach."
+            )
+        if "fun setLowPowerMode(" not in wtext:
+            errors.append(
+                "[weather-low-power] WeatherBackdropView.kt: must expose setLowPowerMode() so secondary panels throttle frame rate."
             )
 
     engine = root / "app/src/main/java/com/shankuai/ime/core/PinyinEngine.kt"

@@ -57,6 +57,8 @@ class KeyboardController(
         fun onBackspace()
         fun onDeleteWordBackward() {}
         fun onMoveCursor(steps: Int) {}
+        fun onMoveCursorVertical(steps: Int) {}
+        fun onGetTextAroundCursor(beforeMax: Int, afterMax: Int): Pair<String, String> = "" to ""
         fun onEditorEditAction(action: InputStateMachine.EditAction) {}
         fun onEnter()
         fun onHideKeyboard()
@@ -903,6 +905,7 @@ class KeyboardController(
 
     fun onSelectionChanged(candidatesStart: Int, candidatesEnd: Int) {
         apply(state.onSelectionChanged(candidatesStart, candidatesEnd))
+        refreshCursorMirror()
     }
 
     fun onDictionaryReady() {
@@ -970,6 +973,7 @@ class KeyboardController(
             bodyContainer.alpha = 1f
             bodyContainer.translationY = 0f
         }
+        if (::rootLayout.isInitialized) rootLayout.alpha = 1f
         physicsRunning = false
         handler.removeCallbacks(physicsStepRunnable)
         handler.removeCallbacks(showBubbleRunnable)
@@ -1175,8 +1179,19 @@ class KeyboardController(
             }
             InputStateMachine.RenderScope.NONE -> Unit
         }
+        if (::weatherView.isInitialized) {
+            weatherView.setLowPowerMode(state.panelMode != InputStateMachine.PanelMode.ALPHA)
+        }
         if (canShowPeriodicBubble()) {
             scheduleNextBubble()
+        }
+        refreshCursorMirror()
+    }
+
+    private fun refreshCursorMirror() {
+        if (!::rootLayout.isInitialized) return
+        if (resolveGeekLayout() != com.shankuai.ime.core.GeekModePolicy.ActiveLayout.PORTRAIT) {
+            renderer.updateCursorMirror(getCursorMirror())
         }
     }
 
@@ -1889,10 +1904,44 @@ class KeyboardController(
 
     override fun onGeekCursorMove(steps: Int) {
         listener.onMoveCursor(steps)
+        refreshCursorMirror()
+    }
+
+    override fun onGeekCursorVertical(steps: Int) {
+        listener.onMoveCursorVertical(steps)
+        refreshCursorMirror()
+    }
+
+    override fun onGeekPairCommit(pair: String) {
+        if (draftSession.isCapturing && !state.isPasswordField) {
+            commitOrDraft(pair)
+            return
+        }
+        listener.onBeginBatchEdit()
+        try {
+            commitOrDraft(pair)
+            listener.onMoveCursor(-1)
+        } finally {
+            listener.onEndBatchEdit()
+        }
+        refreshCursorMirror()
     }
 
     override fun onGeekSymbolCommit(text: String) {
         commitOrDraft(text)
+        refreshCursorMirror()
+    }
+
+    override fun onPeekGhost(active: Boolean) {
+        if (::rootLayout.isInitialized) {
+            rootLayout.alpha = if (active) 0.24f else 1f
+        }
+    }
+
+    override fun getCursorMirror(): com.shankuai.ime.core.CursorMirrorFormatter.Snapshot? {
+        if (state.isPasswordField) return null
+        val (before, after) = listener.onGetTextAroundCursor(32, 16)
+        return com.shankuai.ime.core.CursorMirrorFormatter.format(before, after, state.isPasswordField)
     }
 
     override fun onOpenSettings() {

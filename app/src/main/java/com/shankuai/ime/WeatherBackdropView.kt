@@ -49,6 +49,7 @@ class WeatherBackdropView(context: Context) : View(context) {
     private var particles: List<TypingWeather.Particle> = emptyList()
     private var running = false
     private var active = true
+    private var lowPower = false
     private var lastFrameMs = 0L
     private var elapsedSec = 0f
 
@@ -78,8 +79,13 @@ class WeatherBackdropView(context: Context) : View(context) {
             }
             particles = TypingWeather.stepParticles(next, dt, maxParticles = maxCount.coerceAtLeast(1))
             invalidate()
-            postDelayed(this, 40L) // ~25fps smooth ambience, pauses immediately when hidden
+            val intervalMs = if (lowPower) 120L else 40L
+            postDelayed(this, intervalMs) // 25fps active ambience, ~8fps low-power on secondary panels
         }
+    }
+
+    fun setLowPowerMode(enabled: Boolean) {
+        lowPower = enabled
     }
 
     init {
