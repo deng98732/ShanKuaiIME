@@ -136,6 +136,7 @@ class KeyboardController(
         val sunnySeniorMode: Boolean,
         val oneHandMode: String,
         val weatherIntensity: String,
+        val geekLayout: com.shankuai.ime.core.GeekModePolicy.ActiveLayout,
         val mascotLevel: Int
     )
     private var lastAppearanceKey: AppearanceKey? = null
@@ -295,8 +296,38 @@ class KeyboardController(
         showExtraTools = prefs.extraToolsEnabled,
         sunnySeniorMode = prefs.sunnySeniorMode,
         oneHandMode = prefs.oneHandMode,
-        weatherIntensity = com.shankuai.ime.core.TypingWeather.Intensity.fromPref(prefs.weatherIntensity)
+        weatherIntensity = com.shankuai.ime.core.TypingWeather.Intensity.fromPref(prefs.weatherIntensity),
+        geekLayout = resolveGeekLayout()
     )
+
+    private fun resolveGeekLayout(): com.shankuai.ime.core.GeekModePolicy.ActiveLayout {
+        val cfg = context.resources.configuration
+        val isLand = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val widthDp = cfg.screenWidthDp
+        return com.shankuai.ime.core.GeekModePolicy.resolveLayout(
+            mode = com.shankuai.ime.core.GeekModePolicy.Mode.fromPref(prefs.geekMode),
+            isLandscape = isLand,
+            screenWidthDp = widthDp
+        )
+    }
+
+    fun onConfigurationChanged() {
+        if (!::rootLayout.isInitialized) return
+        val newKey = currentAppearanceKey()
+        if (lastAppearanceKey != newKey) {
+            refreshAppearance()
+            // Smooth 220ms fade-lift transition when rotating Portrait <-> Landscape Geek Mode
+            bodyContainer.animate().cancel()
+            bodyContainer.alpha = 0.72f
+            bodyContainer.translationY = dp(8).toFloat()
+            bodyContainer.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(220L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
+        }
+    }
 
     fun createView(): View {
         theme = KeyboardTheme.resolve(context, prefs.themeMode)
@@ -500,6 +531,7 @@ class KeyboardController(
             sunnySeniorMode = prefs.sunnySeniorMode,
             oneHandMode = prefs.oneHandMode,
             weatherIntensity = prefs.weatherIntensity,
+            geekLayout = resolveGeekLayout(),
             mascotLevel = MascotPet.stageForXp(prefs.mascotXp).level
         )
     }
@@ -542,6 +574,7 @@ class KeyboardController(
         if (::mascotView.isInitialized) {
             mascotView.setBackdropColor(theme.barBg)
             mascotView.evolutionLevel = MascotPet.stageForXp(prefs.mascotXp).level
+            mascotView.geekGlasses = resolveGeekLayout() != com.shankuai.ime.core.GeekModePolicy.ActiveLayout.PORTRAIT
         }
         lastAppearanceKey = currentAppearanceKey()
         applyRender(InputStateMachine.RenderScope.ALL)
@@ -922,6 +955,11 @@ class KeyboardController(
         sendGlowAnim?.cancel()
         sendGlowAnim = null
         if (::sendGlowBar.isInitialized) sendGlowBar.alpha = 0f
+        if (::bodyContainer.isInitialized) {
+            bodyContainer.animate().cancel()
+            bodyContainer.alpha = 1f
+            bodyContainer.translationY = 0f
+        }
         physicsRunning = false
         handler.removeCallbacks(physicsStepRunnable)
         handler.removeCallbacks(showBubbleRunnable)
@@ -1347,6 +1385,7 @@ class KeyboardController(
 
     override fun getToneSticker(): com.shankuai.ime.core.ToneSticker.Suggestion? {
         if (!prefs.toneStickerEnabled || state.hasComposing || state.isPasswordField) return null
+        if (resolveGeekLayout() != com.shankuai.ime.core.GeekModePolicy.ActiveLayout.PORTRAIT) return null
         return com.shankuai.ime.core.ToneSticker.suggestFor(state.lastCommittedWord, state.isPasswordField)
     }
 
@@ -1826,6 +1865,24 @@ class KeyboardController(
     override fun onSetOneHandMode(mode: String) {
         prefs.oneHandMode = mode
         refreshAppearance()
+    }
+
+    override fun onCycleGeekMode() {
+        val next = com.shankuai.ime.core.GeekModePolicy.nextToggleMode(resolveGeekLayout())
+        prefs.geekMode = next.prefValue
+        refreshAppearance()
+        showMascotBubble(
+            if (next == com.shankuai.ime.core.GeekModePolicy.Mode.SPLIT) "分体极客布局 ⌨️" else "紧凑极客布局 ⌨️",
+            autoHideMs = 1200L
+        )
+    }
+
+    override fun onGeekCursorMove(steps: Int) {
+        listener.onMoveCursor(steps)
+    }
+
+    override fun onGeekSymbolCommit(text: String) {
+        commitOrDraft(text)
     }
 
     override fun onOpenSettings() {

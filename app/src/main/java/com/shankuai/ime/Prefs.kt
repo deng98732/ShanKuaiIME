@@ -38,6 +38,11 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getBoolean(KEY_WEATHER, true)
         set(value) = sp.edit().putBoolean(KEY_WEATHER, value).apply()
 
+    var geekMode: String
+        get() = sp.getString(KEY_GEEK_MODE, com.shankuai.ime.core.GeekModePolicy.Mode.AUTO.prefValue)
+            ?: com.shankuai.ime.core.GeekModePolicy.Mode.AUTO.prefValue
+        set(value) = sp.edit().putString(KEY_GEEK_MODE, value).apply()
+
     var weatherIntensity: String
         get() = sp.getString(
             KEY_WEATHER_INTENSITY,
@@ -279,6 +284,7 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_HINTS = "show_hints"
         const val KEY_WEATHER = "weather_enabled"
         const val KEY_WEATHER_INTENSITY = "weather_intensity"
+        const val KEY_GEEK_MODE = "geek_mode"
         const val KEY_TYPING_RECEIPT = "typing_receipt_today"
         const val KEY_TIME_MAILBOX = "time_mailbox_letters"
         const val KEY_EXCERPT_POCKET = "excerpt_pocket_items"

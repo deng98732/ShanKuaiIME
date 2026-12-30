@@ -100,7 +100,7 @@ class ShanKuaiInputMethodService : InputMethodService(), KeyboardController.List
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (::controller.isInitialized) {
-            controller.refreshAppearance()
+            controller.onConfigurationChanged()
         }
     }
 

@@ -25,6 +25,7 @@ import com.shankuai.ime.core.InputStateMachine
 import com.shankuai.ime.core.QuickPhrases
 import com.shankuai.ime.core.DraftPad
 import com.shankuai.ime.core.ExcerptPocket
+import com.shankuai.ime.core.GeekModePolicy
 import com.shankuai.ime.core.RpgTextArt
 import com.shankuai.ime.core.SmartClipSuggester
 import com.shankuai.ime.core.SpaceCursorPolicy
@@ -147,6 +148,9 @@ class KeyboardViewRenderer(
         fun onToggleHugPanel() {}
         fun onHugComplete() {}
         fun onSetOneHandMode(mode: String) {}
+        fun onCycleGeekMode() {}
+        fun onGeekCursorMove(steps: Int) {}
+        fun onGeekSymbolCommit(text: String) {}
         fun onOpenSettings()
         fun onHideKeyboard()
         fun feedback()
@@ -177,7 +181,8 @@ class KeyboardViewRenderer(
         val showExtraTools: Boolean = false,
         val sunnySeniorMode: Boolean = false,
         val oneHandMode: String = Prefs.ONE_HAND_OFF,
-        val weatherIntensity: com.shankuai.ime.core.TypingWeather.Intensity = com.shankuai.ime.core.TypingWeather.Intensity.OFF
+        val weatherIntensity: com.shankuai.ime.core.TypingWeather.Intensity = com.shankuai.ime.core.TypingWeather.Intensity.OFF,
+        val geekLayout: GeekModePolicy.ActiveLayout = GeekModePolicy.ActiveLayout.PORTRAIT
     )
 
     private fun frosted(color: Int, cfg: RenderConfig): Int {
@@ -588,7 +593,11 @@ class KeyboardViewRenderer(
             return
         }
         val view = when (state.panelMode) {
-            InputStateMachine.PanelMode.ALPHA -> buildAlphaKeyboard(state, cfg)
+            InputStateMachine.PanelMode.ALPHA -> when (cfg.geekLayout) {
+                GeekModePolicy.ActiveLayout.COMPACT_GEEK -> buildGeekCompactKeyboard(state, cfg)
+                GeekModePolicy.ActiveLayout.SPLIT_GEEK -> buildGeekSplitKeyboard(state, cfg)
+                GeekModePolicy.ActiveLayout.PORTRAIT -> buildAlphaKeyboard(state, cfg)
+            }
             InputStateMachine.PanelMode.NUMPAD -> buildNumpadPanel(state, cfg)
             InputStateMachine.PanelMode.SYMBOLS -> buildSymbolsPanel(state, cfg)
             InputStateMachine.PanelMode.EMOJI -> buildEmojiPanel(state, cfg)
@@ -809,6 +818,194 @@ class KeyboardViewRenderer(
             wrapOneHandDock(wrap, cfg)
         } else {
             wrap
+        }
+    }
+
+    /**
+     * G1: Landscape compact centered coding keyboard with top geek shortcut bar
+     * and floating 12dp rounded-top container outline.
+     */
+    private fun buildGeekCompactKeyboard(state: InputStateMachine, cfg: RenderConfig): View {
+        val geekCfg = cfg.copy(typeface = Typeface.MONOSPACE, boldTypeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD))
+        val outer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(18), dp(4), dp(18), dp(2))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), 0f, 0f, 0f, 0f)
+                setColor(frosted(cfg.theme.bgTray, cfg))
+                setStroke(dp(1), cfg.theme.barDivider)
+            }
+        }
+        outer.addView(buildGeekShortcutRow(geekCfg))
+        outer.addView(buildAlphaKeyboard(state, geekCfg.copy(oneHandMode = Prefs.ONE_HAND_OFF)))
+        return outer
+    }
+
+    /**
+     * G2: Landscape split ergonomic coding keyboard with a narrow center column
+     * ("小山值班台 / 符号柱") hosting the bespectacled mascot and one-tap code symbols.
+     */
+    private fun buildGeekSplitKeyboard(state: InputStateMachine, cfg: RenderConfig): View {
+        val geekCfg = cfg.copy(typeface = Typeface.MONOSPACE, boldTypeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD))
+        val khDp = (effectiveKeyHeightDp(cfg) - 6).coerceAtLeast(36)
+        val kh = dp(khDp)
+        val outer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(2))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), 0f, 0f, 0f, 0f)
+                setColor(frosted(cfg.theme.bgTray, cfg))
+                setStroke(dp(1), cfg.theme.barDivider)
+            }
+        }
+        outer.addView(buildGeekShortcutRow(geekCfg))
+
+        val splitRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val leftHalf = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        leftHalf.addView(makeKeyRow(kh) {
+            listOf("q" to "1", "w" to "2", "e" to "3", "r" to "4", "t" to "5").forEach { (c, h) ->
+                addView(makeLetterKey(c, h, 1f, state, geekCfg))
+            }
+        })
+        leftHalf.addView(makeKeyRow(kh) {
+            listOf("a" to "@", "s" to "#", "d" to "$", "f" to "%", "g" to "&").forEach { (c, h) ->
+                addView(makeLetterKey(c, h, 1f, state, geekCfg))
+            }
+        })
+        leftHalf.addView(makeKeyRow(kh) {
+            val shiftLabel = when (state.shiftState) { 2 -> "⇪"; 1 -> "⬆"; else -> "⇧" }
+            addView(makeActionKey(shiftLabel, 1.2f, geekCfg, active = state.shiftState > 0) { callbacks.onShiftTap() })
+            listOf("z" to "*", "x" to "\"", "c" to "'", "v" to ":").forEach { (c, h) ->
+                addView(makeLetterKey(c, h, 1f, state, geekCfg))
+            }
+        })
+        leftHalf.addView(makeKeyRow(kh + dp(2)) {
+            addView(makeActionKey("123", 1.2f, geekCfg) { callbacks.onSetPanelMode(InputStateMachine.PanelMode.NUMPAD) })
+            addView(makeSymbolTapKey(if (state.isEnglish) "," else "，", 0.9f, geekCfg))
+            addView(makeSpaceKey(2.5f, state, geekCfg))
+        })
+
+        val rightHalf = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        rightHalf.addView(makeKeyRow(kh) {
+            listOf("y" to "6", "u" to "7", "i" to "8", "o" to "9", "p" to "0").forEach { (c, h) ->
+                addView(makeLetterKey(c, h, 1f, state, geekCfg))
+            }
+        })
+        rightHalf.addView(makeKeyRow(kh) {
+            listOf("h" to "-", "j" to "+", "k" to "(", "l" to ")").forEach { (c, h) ->
+                addView(makeLetterKey(c, h, 1f, state, geekCfg))
+            }
+            addView(makeSymbolTapKey(";", 1f, geekCfg))
+        })
+        rightHalf.addView(makeKeyRow(kh) {
+            listOf("b" to ";", "n" to "!", "m" to "?").forEach { (c, h) ->
+                addView(makeLetterKey(c, h, 1f, state, geekCfg))
+            }
+            addView(makeBackspaceKey(1.5f, geekCfg))
+        })
+        rightHalf.addView(makeKeyRow(kh + dp(2)) {
+            addView(makeSpaceKey(2.0f, state, geekCfg))
+            addView(makeSymbolTapKey(if (state.isEnglish) "." else "。", 0.9f, geekCfg))
+            addView(makeActionKey(if (state.isEnglish) "英" else "中", 1.0f, geekCfg, active = !state.isEnglish) {
+                callbacks.onToggleLanguage()
+            })
+            addView(makeEnterKey(1.4f, state, geekCfg))
+        })
+
+        val centerCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(10).toFloat()
+                setColor(frosted(cfg.theme.barBg, cfg))
+                setStroke(dp(1), cfg.theme.barDivider)
+            }
+            addView(MascotView(context).apply {
+                setBackdropColor(cfg.theme.barBg)
+                geekGlasses = true
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(30)).apply { bottomMargin = dp(4) }
+                setOnClickListener {
+                    callbacks.feedback()
+                    triggerHappy(withFirework = false)
+                }
+            })
+            GeekModePolicy.SPLIT_CENTER_SYMBOLS.forEach { sc ->
+                addView(makeGeekChip(sc, geekCfg, fullWidth = true))
+            }
+        }
+
+        // Explicit height matching the 4-row keyboard avoids MATCH_PARENT inside WRAP_CONTENT row
+        val centerParams = LinearLayout.LayoutParams(dp(64), dp(khDp * 4 + 14)).apply {
+            setMargins(dp(5), dp(2), dp(5), dp(2))
+        }
+        splitRow.addView(leftHalf, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        splitRow.addView(centerCol, centerParams)
+        splitRow.addView(rightHalf, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        outer.addView(splitRow)
+        return outer
+    }
+
+    private fun buildGeekShortcutRow(cfg: RenderConfig): View {
+        val scroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)).apply {
+                bottomMargin = dp(4)
+            }
+        }
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        GeekModePolicy.GEEK_SHORTCUTS.forEach { sc ->
+            row.addView(makeGeekChip(sc, cfg, fullWidth = false))
+        }
+        scroll.addView(row)
+        return scroll
+    }
+
+    private fun makeGeekChip(sc: GeekModePolicy.Shortcut, cfg: RenderConfig, fullWidth: Boolean): View {
+        val t = cfg.theme
+        return TextView(context).apply {
+            text = sc.label
+            typeface = cfg.boldTypeface
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (fullWidth) 11f else 12f)
+            setTextColor(if (sc.accentMint) t.accent else t.keyText)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(dp(if (fullWidth) 4 else 10), dp(3), dp(if (fullWidth) 4 else 10), dp(3))
+            background = statefulKeycapDrawable(
+                if (sc.accentMint) t.accentSoftBg else frosted(t.keyFuncBg, cfg),
+                t.keyBgPressed,
+                t.keyFuncLip,
+                6f
+            )
+            layoutParams = if (fullWidth) {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)).apply {
+                    bottomMargin = dp(3)
+                }
+            } else {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)).apply {
+                    marginEnd = dp(4)
+                }
+            }
+            setOnClickListener {
+                callbacks.feedback()
+                when (sc.kind) {
+                    GeekModePolicy.ShortcutKind.TEXT -> callbacks.onGeekSymbolCommit(sc.payload)
+                    GeekModePolicy.ShortcutKind.CURSOR_LEFT -> callbacks.onGeekCursorMove(-1)
+                    GeekModePolicy.ShortcutKind.CURSOR_RIGHT -> callbacks.onGeekCursorMove(1)
+                    GeekModePolicy.ShortcutKind.SWITCH_LAYOUT -> callbacks.onCycleGeekMode()
+                }
+            }
         }
     }
 

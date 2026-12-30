@@ -254,7 +254,7 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
         key_block = re.search(r"private data class AppearanceKey\(([\s\S]*?)\)", ctext)
         if key_block:
             ktext = key_block.group(1)
-            for field in ("ambientSlot", "sunnySeniorMode", "oneHandMode", "showExtraTools", "weatherIntensity"):
+            for field in ("ambientSlot", "sunnySeniorMode", "oneHandMode", "showExtraTools", "weatherIntensity", "geekLayout"):
                 if field not in ktext:
                     errors.append(
                         f"[appearance-sync] KeyboardController.kt: AppearanceKey missing `{field}`. "
@@ -287,6 +287,13 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
             errors.append(
                 "[one-hand-layout] KeyboardViewRenderer.kt: napParams must use explicit height instead of MATCH_PARENT "
                 "inside a WRAP_CONTENT horizontal dock row."
+            )
+        if "buildGeekSplitKeyboard" in rtext and re.search(
+            r"centerParams\s*=\s*LinearLayout\.LayoutParams\([^)]*MATCH_PARENT", rtext
+        ):
+            errors.append(
+                "[geek-split-layout] KeyboardViewRenderer.kt: centerParams must use explicit height instead of MATCH_PARENT "
+                "inside a WRAP_CONTENT split horizontal row."
             )
 
     sound = root / "app/src/main/java/com/shankuai/ime/CalmKeySound.kt"

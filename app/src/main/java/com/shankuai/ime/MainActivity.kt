@@ -532,6 +532,22 @@ class MainActivity : Activity() {
         styleCard.addView(divider())
         styleCard.addView(
             makeOptionGroup(
+                "横屏极客敲代码模式（紧凑 / 分体）",
+                listOf(
+                    com.shankuai.ime.core.GeekModePolicy.Mode.AUTO.prefValue to "自动",
+                    com.shankuai.ime.core.GeekModePolicy.Mode.OFF.prefValue to "关闭",
+                    com.shankuai.ime.core.GeekModePolicy.Mode.COMPACT.prefValue to "紧凑",
+                    com.shankuai.ime.core.GeekModePolicy.Mode.SPLIT.prefValue to "分体"
+                ),
+                prefs.geekMode
+            ) { mode ->
+                prefs.geekMode = mode
+                buildUi()
+            }
+        )
+        styleCard.addView(divider())
+        styleCard.addView(
+            makeOptionGroup(
                 "天气透光天窗强度（磨砂透光键帽）",
                 listOf(
                     com.shankuai.ime.core.TypingWeather.Intensity.OFF.prefValue to "关闭",

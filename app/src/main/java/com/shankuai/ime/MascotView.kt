@@ -178,6 +178,14 @@ class MascotView(context: Context) : View(context) {
             }
         }
 
+    var geekGlasses: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     fun setBackdropColor(color: Int) {
         chompClearPaint.color = color
     }
@@ -702,6 +710,19 @@ class MascotView(context: Context) : View(context) {
                     px(pelletX, 3.7f, 1.15f, 1.15f, crownPaint)
                 }
             }
+        }
+
+        // Cute programmer pixel glasses when Geek Code Mode is active
+        if (geekGlasses && mood != Mood.CHOMP && mood != Mood.SLEEP) {
+            px(3.2f, 2.0f, 2.8f, 0.45f, eyePaint)
+            px(3.2f, 4.15f, 2.8f, 0.45f, eyePaint)
+            px(3.0f, 2.0f, 0.45f, 2.6f, eyePaint)
+            px(5.8f, 2.0f, 0.45f, 2.6f, eyePaint)
+            px(8.0f, 2.0f, 2.8f, 0.45f, eyePaint)
+            px(8.0f, 4.15f, 2.8f, 0.45f, eyePaint)
+            px(7.8f, 2.0f, 0.45f, 2.6f, eyePaint)
+            px(10.6f, 2.0f, 0.45f, 2.6f, eyePaint)
+            px(6.1f, 2.75f, 1.9f, 0.45f, eyePaint)
         }
 
         // Tiny side puff pixels when squashed down
