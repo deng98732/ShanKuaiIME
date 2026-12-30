@@ -82,6 +82,7 @@ class InputStateMachine(
     // Guards against stale onUpdateSelection(-1, -1) fired asynchronously by commitText()
     // right before the editor processes the follow-up setComposingText() during partial commit.
     private var awaitingComposingAck: Boolean = false
+    private var awaitingCommitAck: Boolean = false
 
     val rawPinyinString: String
         get() = rawPinyin.toString()
@@ -146,6 +147,16 @@ class InputStateMachine(
     fun onSelectionChanged(newCandidatesStart: Int, newCandidatesEnd: Int): Output {
         if (rawPinyin.isEmpty()) {
             awaitingComposingAck = false
+            if (awaitingCommitAck) {
+                // Ignore the transient selection update fired right after committing a candidate
+                awaitingCommitAck = false
+                return Output()
+            }
+            if (lastCommittedWord.isNotEmpty() || nextWordSuggestions.isNotEmpty()) {
+                lastCommittedWord = ""
+                nextWordSuggestions = emptyList()
+                return Output(render = RenderScope.TOP_BAR)
+            }
             return Output()
         }
         if (newCandidatesStart >= 0 && newCandidatesEnd >= 0) {
@@ -244,11 +255,13 @@ class InputStateMachine(
                 return Output(listOf(Effect.SetComposing(editorComposingText(raw))), scope)
             }
         } else {
-            val hadNext = nextWordSuggestions.isNotEmpty()
+            val hadIdleBar = nextWordSuggestions.isNotEmpty() || lastCommittedWord.isNotEmpty()
             nextWordSuggestions = emptyList()
+            lastCommittedWord = ""
+            awaitingCommitAck = false
             return Output(
                 effects = listOf(Effect.DeleteBackward),
-                render = if (hadNext) RenderScope.TOP_BAR else RenderScope.NONE
+                render = if (hadIdleBar) RenderScope.TOP_BAR else RenderScope.NONE
             )
         }
     }
@@ -262,11 +275,13 @@ class InputStateMachine(
                 render = if (wasExpanded) RenderScope.ALL else RenderScope.TOP_BAR
             )
         }
-        val hadNext = nextWordSuggestions.isNotEmpty()
+        val hadIdleBar = nextWordSuggestions.isNotEmpty() || lastCommittedWord.isNotEmpty()
         nextWordSuggestions = emptyList()
+        lastCommittedWord = ""
+        awaitingCommitAck = false
         return Output(
             effects = listOf(Effect.CancelTimers, Effect.DeleteWordBackward),
-            render = if (hadNext) RenderScope.TOP_BAR else RenderScope.NONE
+            render = if (hadIdleBar) RenderScope.TOP_BAR else RenderScope.NONE
         )
     }
 
@@ -322,7 +337,11 @@ class InputStateMachine(
         return if (rawPinyin.isNotEmpty()) {
             commitTopCandidate()
         } else {
-            Output(listOf(Effect.CommitText(" ")), RenderScope.NONE)
+            val hadIdle = lastCommittedWord.isNotEmpty() || nextWordSuggestions.isNotEmpty()
+            lastCommittedWord = ""
+            nextWordSuggestions = emptyList()
+            awaitingCommitAck = false
+            Output(listOf(Effect.CommitText(" ")), if (hadIdle) RenderScope.TOP_BAR else RenderScope.NONE)
         }
     }
 
@@ -356,8 +375,11 @@ class InputStateMachine(
             effects += top.effects
             render = top.render
         }
+        val hadIdle = lastCommittedWord.isNotEmpty()
+        lastCommittedWord = ""
+        awaitingCommitAck = false
         effects += Effect.CommitText(symbol)
-        return Output(effects, render)
+        return Output(effects, if (render == RenderScope.NONE && hadIdle) RenderScope.TOP_BAR else render)
     }
 
     fun onEnter(): Output {
@@ -366,7 +388,11 @@ class InputStateMachine(
             clearState()
             Output(listOf(Effect.CommitText(raw)), RenderScope.ALL)
         } else {
-            Output(listOf(Effect.Enter), RenderScope.NONE)
+            val hadIdle = lastCommittedWord.isNotEmpty() || nextWordSuggestions.isNotEmpty()
+            lastCommittedWord = ""
+            nextWordSuggestions = emptyList()
+            awaitingCommitAck = false
+            Output(listOf(Effect.Enter), if (hadIdle) RenderScope.TOP_BAR else RenderScope.NONE)
         }
     }
 
@@ -392,6 +418,7 @@ class InputStateMachine(
             preedit = ""
             currentCandidates = emptyList()
             lastCommittedWord = if (isPasswordField) "" else cand.text
+            awaitingCommitAck = lastCommittedWord.isNotEmpty()
             nextWordSuggestions = if (isPasswordField) emptyList() else engine.getNextWordSuggestions(cand.text)
             Output(effects, if (wasExpanded) RenderScope.ALL else RenderScope.TOP_BAR)
         } else {
@@ -407,6 +434,8 @@ class InputStateMachine(
         if (!isPasswordField) {
             freqStore.boostWord(word)
         }
+        lastCommittedWord = ""
+        awaitingCommitAck = false
         nextWordSuggestions = if (isPasswordField) emptyList() else engine.getNextWordSuggestions(word)
         return Output(listOf(Effect.CommitText(word)), RenderScope.TOP_BAR)
     }
@@ -574,5 +603,6 @@ class InputStateMachine(
         lastCommittedWord = ""
         isCandidatesExpanded = false
         awaitingComposingAck = false
+        awaitingCommitAck = false
     }
 }

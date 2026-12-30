@@ -193,8 +193,12 @@ class MascotView(context: Context) : View(context) {
 
     /** Shows a quiet micro-expression without interrupting with chatty text bubbles. */
     fun triggerQuietMood(next: Mood, holdMs: Long = 1100L) {
-        handler.removeCallbacks(resetMoodRunnable)
-        handler.removeCallbacks(unblinkRunnable)
+        cancelAnimations()
+        chompAnim?.cancel()
+        chompAnim = null
+        scaleX = 1f
+        scaleY = 1f
+        translationY = 0f
         mood = next
         showPuff = false
         showSparkles = next == Mood.STAR || next == Mood.WAVE

@@ -1327,7 +1327,7 @@ class MainActivity : Activity() {
             prefs.vibrate = checked
         })
         miscCard.addView(divider())
-        miscCard.addView(makeSwitchRow("按键音效", "按键盘时播放系统按键声", prefs.sound) { checked ->
+        miscCard.addView(makeSwitchRow("系统按键声", "仅当「外观 → 按键音色」设为安静时生效", prefs.sound) { checked ->
             prefs.sound = checked
         })
         miscCard.addView(divider())

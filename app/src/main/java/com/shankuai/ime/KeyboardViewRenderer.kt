@@ -814,7 +814,8 @@ class KeyboardViewRenderer(
         }
         val napPanel = buildOneHandNapPanel(dockedLeft, cfg)
         val kbParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.78f)
-        val napParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.22f).apply {
+        // Explicit height matching the 4-row keyboard avoids MATCH_PARENT inside WRAP_CONTENT row
+        val napParams = LinearLayout.LayoutParams(0, dp(effectiveKeyHeightDp(cfg) * 4 + 14), 0.22f).apply {
             setMargins(dp(4), dp(6), dp(4), dp(4))
         }
         if (dockedLeft) {
@@ -1425,6 +1426,15 @@ class KeyboardViewRenderer(
 
     private var activeCandidatePopup: android.widget.PopupWindow? = null
 
+    /** Dismisses any floating candidate quick-menu popup so it never leaks past IME teardown. */
+    fun dismissPopups() {
+        try {
+            activeCandidatePopup?.dismiss()
+        } catch (_: Throwable) {
+        }
+        activeCandidatePopup = null
+    }
+
     private fun makeToneStickerPill(sticker: ToneSticker.Suggestion, cfg: RenderConfig): TextView {
         return TextView(context).apply {
             text = sticker.badgeText
@@ -1587,9 +1597,10 @@ class KeyboardViewRenderer(
             card,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-            true
+            false
         ).apply {
             isOutsideTouchable = true
+            isTouchable = true
             elevation = dp(8).toFloat()
             setOnDismissListener {
                 if (activeCandidatePopup === this) activeCandidatePopup = null

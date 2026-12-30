@@ -268,6 +268,35 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
             errors.append(
                 "[warm-glow-lifecycle] KeyboardController.kt: sendGlowAnim must be cancelled in cancelAllTransient()."
             )
+        if "renderer.dismissPopups()" not in ctext:
+            errors.append(
+                "[popup-lifecycle] KeyboardController.kt: must call renderer.dismissPopups() in cancelAllTransient() "
+                "so candidate quick-menu PopupWindows never leak past IME hide/destroy."
+            )
+
+    rend = root / "app/src/main/java/com/shankuai/ime/KeyboardViewRenderer.kt"
+    if rend.is_file():
+        rtext = read_text(rend)
+        if "PopupWindow(" in rtext and "fun dismissPopups()" not in rtext:
+            errors.append(
+                "[popup-lifecycle] KeyboardViewRenderer.kt: PopupWindow usage requires a dismissPopups() method."
+            )
+        if "buildOneHandNapPanel" in rtext and re.search(
+            r"napParams\s*=\s*LinearLayout\.LayoutParams\([^)]*MATCH_PARENT", rtext
+        ):
+            errors.append(
+                "[one-hand-layout] KeyboardViewRenderer.kt: napParams must use explicit height instead of MATCH_PARENT "
+                "inside a WRAP_CONTENT horizontal dock row."
+            )
+
+    sound = root / "app/src/main/java/com/shankuai/ime/CalmKeySound.kt"
+    if sound.is_file():
+        stext = read_text(sound)
+        if "setOnLoadCompleteListener" not in stext or "ConcurrentHashMap" not in stext:
+            errors.append(
+                "[soundpool-threadsafe] CalmKeySound.kt: must use ConcurrentHashMap and setOnLoadCompleteListener "
+                "so async SoundPool loads never race with main-thread taps."
+            )
 
     engine = root / "app/src/main/java/com/shankuai/ime/core/PinyinEngine.kt"
     if engine.is_file():

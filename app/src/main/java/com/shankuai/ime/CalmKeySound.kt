@@ -8,6 +8,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -16,15 +18,17 @@ import kotlin.random.Random
 /**
  * Low-latency keystroke sound engine backed by Android [SoundPool].
  * Pre-renders tiny mono PCM WAV samples once on a background thread into cacheDir
- * so key taps never allocate threads or use AudioTrack directly.
+ * and tracks decode completion via [SoundPool.OnLoadCompleteListener] so key taps
+ * stay thread-safe and never allocate threads or use AudioTrack directly.
  */
 class CalmKeySound(context: Context) {
 
     private val appContext = context.applicationContext
+    @Volatile
     private var pool: SoundPool? = null
-    private val sampleIds = mutableMapOf<String, Int>()
-    private var loaded = false
-    private var released = false
+    private val sampleIds = ConcurrentHashMap<String, Int>()
+    private val readyIds = ConcurrentHashMap.newKeySet<Int>()
+    private val released = AtomicBoolean(false)
 
     init {
         val attrs = AudioAttributes.Builder()
@@ -35,9 +39,14 @@ class CalmKeySound(context: Context) {
             .setMaxStreams(4)
             .setAudioAttributes(attrs)
             .build()
+        sp.setOnLoadCompleteListener { _, sampleId, status ->
+            if (!released.get() && status == 0) {
+                readyIds.add(sampleId)
+            }
+        }
         pool = sp
         Thread {
-            if (released) return@Thread
+            if (released.get()) return@Thread
             try {
                 val dir = File(appContext.cacheDir, "calm_sounds").apply { mkdirs() }
                 val specs = mapOf(
@@ -46,14 +55,13 @@ class CalmKeySound(context: Context) {
                     Prefs.SOUND_SWITCH to writeWav(dir, "switch.wav", genSwitch()),
                     KEY_TAIL to writeWav(dir, "tail.wav", genTail())
                 )
-                if (released) return@Thread
+                if (released.get()) return@Thread
                 specs.forEach { (key, file) ->
                     val id = sp.load(file.absolutePath, 1)
                     if (id > 0) sampleIds[key] = id
                 }
-                loaded = true
             } catch (_: Throwable) {
-                loaded = false
+                readyIds.clear()
             }
         }.apply {
             name = "shankuai-soundpool-init"
@@ -63,8 +71,9 @@ class CalmKeySound(context: Context) {
     }
 
     fun playKey(style: String) {
-        if (!loaded || released || style == Prefs.SOUND_QUIET) return
+        if (released.get() || style == Prefs.SOUND_QUIET) return
         val id = sampleIds[style] ?: return
+        if (!readyIds.contains(id)) return
         val vol = when (style) {
             Prefs.SOUND_PAPER -> 0.28f
             Prefs.SOUND_WOOD -> 0.34f
@@ -75,14 +84,15 @@ class CalmKeySound(context: Context) {
     }
 
     fun playTail(style: String) {
-        if (!loaded || released || style == Prefs.SOUND_QUIET) return
+        if (released.get() || style == Prefs.SOUND_QUIET) return
         val id = sampleIds[KEY_TAIL] ?: return
+        if (!readyIds.contains(id)) return
         pool?.play(id, 0.26f, 0.26f, 1, 0, 1.0f)
     }
 
     fun release() {
-        released = true
-        loaded = false
+        if (!released.compareAndSet(false, true)) return
+        readyIds.clear()
         sampleIds.clear()
         pool?.release()
         pool = null
@@ -97,7 +107,6 @@ class CalmKeySound(context: Context) {
             val t = i.toDouble() / n
             val env = sin(t * PI) * exp(-t * 4.5)
             val noise = (Random.nextDouble() * 2.0 - 1.0)
-            // Soft one-pole low-pass for cozy paper brush feel
             prev = prev * 0.72 + noise * 0.28
             out[i] = (prev * env * 18000).toInt().coerceIn(-32767, 32767).toShort()
         }
@@ -152,8 +161,8 @@ class CalmKeySound(context: Context) {
             put("WAVE".toByteArray(Charsets.US_ASCII))
             put("fmt ".toByteArray(Charsets.US_ASCII))
             putInt(16)
-            putShort(1) // PCM
-            putShort(1) // mono
+            putShort(1)
+            putShort(1)
             putInt(SAMPLE_RATE)
             putInt(SAMPLE_RATE * 2)
             putShort(2)

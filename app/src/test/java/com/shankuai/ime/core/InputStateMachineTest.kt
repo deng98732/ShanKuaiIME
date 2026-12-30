@@ -342,4 +342,32 @@ class InputStateMachineTest {
         assertEquals(0, store.getUserBoost(alt))
         assertEquals(origTop, sm.currentCandidates.first().text)
     }
+
+    @Test
+    fun lastCommittedWord_clearsAfterCursorMoveOrEditSoToneStickerNeverDeletesWrongText() {
+        "shoudao".forEach { sm.onLetterTyped(it.toString()) }
+        val word = sm.currentCandidates.first { it.text == "收到" }
+        sm.onCommitCandidate(word)
+        assertEquals("收到", sm.lastCommittedWord)
+
+        // First async selection ack from our own commit keeps lastCommittedWord alive
+        sm.onSelectionChanged(-1, -1)
+        assertEquals("收到", sm.lastCommittedWord)
+
+        // Second selection change means user tapped elsewhere -> must clear immediately
+        val moveOut = sm.onSelectionChanged(-1, -1)
+        assertEquals("", sm.lastCommittedWord)
+        assertEquals(InputStateMachine.RenderScope.TOP_BAR, moveOut.render)
+
+        // Also cleared by idle backspace, space, symbol, and enter
+        "shoudao".forEach { sm.onLetterTyped(it.toString()) }
+        sm.onCommitCandidate(sm.currentCandidates.first { it.text == "收到" })
+        sm.onBackspaceStep()
+        assertEquals("", sm.lastCommittedWord)
+
+        "shoudao".forEach { sm.onLetterTyped(it.toString()) }
+        sm.onCommitCandidate(sm.currentCandidates.first { it.text == "收到" })
+        sm.onSpace()
+        assertEquals("", sm.lastCommittedWord)
+    }
 }

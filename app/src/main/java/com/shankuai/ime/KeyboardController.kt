@@ -930,6 +930,7 @@ class KeyboardController(
         if (activeSessionStartMs > 0L) lastSessionActiveMs = android.os.SystemClock.uptimeMillis()
         longPressFiredKey = null
         activeBackspaceView = null
+        renderer.dismissPopups()
         popup.dismiss()
     }
 
