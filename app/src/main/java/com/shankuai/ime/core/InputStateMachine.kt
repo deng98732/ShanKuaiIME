@@ -10,7 +10,8 @@ class InputStateMachine(
     private val freqStore: WordFreqStore,
     initialEnglish: Boolean = false,
     private val quickPhrasesProvider: () -> String = { "" },
-    private val fuzzyEnabledProvider: () -> Boolean = { false }
+    private val fuzzyEnabledProvider: () -> Boolean = { false },
+    private val fuzzyGroupsProvider: () -> FuzzyPinyinPolicy.GroupConfig = { FuzzyPinyinPolicy.GroupConfig() }
 ) {
     enum class PanelMode { ALPHA, NUMPAD, SYMBOLS, EMOJI, CLIPBOARD, PHRASES, EDIT, RPG, BOMB, DRAFT, MAGIC, RECEIPT, MAILBOX, EXCERPT, STUDY, HUG }
     enum class StudyTab { DICT, IDIOM, POEM }
@@ -550,7 +551,12 @@ class InputStateMachine(
             currentCandidates = CommandEngine.evaluateCommand(raw)
             return
         }
-        val qr = engine.query(raw, limit = limit, fuzzyEnabled = fuzzyEnabledProvider())
+        val qr = engine.query(
+            raw,
+            limit = limit,
+            fuzzyEnabled = fuzzyEnabledProvider(),
+            fuzzyGroups = fuzzyGroupsProvider()
+        )
         preedit = qr.preedit
         val phraseHits = QuickPhrases.matchByCode(quickPhrasesProvider(), raw)
             .mapIndexed { idx, txt -> Candidate(txt, raw.length, 980.0 - idx) }

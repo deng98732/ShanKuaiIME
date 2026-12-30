@@ -33,4 +33,15 @@ class FuzzyPinyinPolicyTest {
         assertTrue(v.none { it.contains("zhh") })
         assertTrue(v.none { it == "zhong" })
     }
+
+    @Test
+    fun respectsIndividualAccentGroupToggles() {
+        val retroOnly = FuzzyPinyinPolicy.GroupConfig(retroflex = true, nasalL = false, backNasal = false)
+        assertTrue(FuzzyPinyinPolicy.fuzzyVariants("zongguo", groups = retroOnly).contains("zhongguo"))
+        assertTrue(FuzzyPinyinPolicy.fuzzyVariants("ni", groups = retroOnly).isEmpty())
+        assertTrue(FuzzyPinyinPolicy.fuzzyVariants("jing", groups = retroOnly).isEmpty())
+
+        val allOff = FuzzyPinyinPolicy.GroupConfig(retroflex = false, nasalL = false, backNasal = false)
+        assertTrue(FuzzyPinyinPolicy.fuzzyVariants("zongguo", groups = allOff).isEmpty())
+    }
 }

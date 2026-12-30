@@ -38,27 +38,37 @@ object FuzzyPinyinPolicy {
         'm' to "njk"
     )
 
-    private val FUZZY_SUBS: List<Pair<String, String>> = listOf(
-        "zh" to "z", "z" to "zh",
-        "ch" to "c", "c" to "ch",
-        "sh" to "s", "s" to "sh",
-        "ing" to "in", "in" to "ing",
-        "eng" to "en", "en" to "eng",
-        "ang" to "an", "an" to "ang",
-        "l" to "n", "n" to "l"
+    data class GroupConfig(
+        val retroflex: Boolean = true, // z/zh, c/ch, s/sh
+        val nasalL: Boolean = true,    // n/l
+        val backNasal: Boolean = true  // in/ing, en/eng, an/ang
     )
 
+    private val RETROFLEX_SUBS = listOf("zh" to "z", "z" to "zh", "ch" to "c", "c" to "ch", "sh" to "s", "s" to "sh")
+    private val BACK_NASAL_SUBS = listOf("ing" to "in", "in" to "ing", "eng" to "en", "en" to "eng", "ang" to "an", "an" to "ang")
+    private val NASAL_L_SUBS = listOf("l" to "n", "n" to "l")
+
     /**
-     * Returns up to [maxVariants] fuzzy-pinyin alternatives for [raw] (excluding [raw]).
-     * Never returns empty-string or apostrophe-broken variants.
+     * Returns up to [maxVariants] fuzzy-pinyin alternatives for [raw] (excluding [raw]),
+     * filtered by the user's selected accent [groups].
      */
-    fun fuzzyVariants(raw: String, maxVariants: Int = 4): List<String> {
+    fun fuzzyVariants(
+        raw: String,
+        maxVariants: Int = 4,
+        groups: GroupConfig = GroupConfig()
+    ): List<String> {
         val clean = raw.lowercase().replace("'", "")
         if (clean.length < 2 || maxVariants <= 0) return emptyList()
+        val subs = buildList {
+            if (groups.retroflex) addAll(RETROFLEX_SUBS)
+            if (groups.backNasal) addAll(BACK_NASAL_SUBS)
+            if (groups.nasalL) addAll(NASAL_L_SUBS)
+        }
+        if (subs.isEmpty()) return emptyList()
         val out = LinkedHashSet<String>()
 
         // Prefer substitutions near the start (initial fuzzy consonant) or ending (nasal)
-        for ((from, to) in FUZZY_SUBS) {
+        for ((from, to) in subs) {
             if (out.size >= maxVariants) break
             var idx = clean.indexOf(from)
             while (idx >= 0 && out.size < maxVariants) {

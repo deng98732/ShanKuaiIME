@@ -311,7 +311,12 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
     }
 
     /** Single-pass segmentation + candidate generation (avoids double-segmenting per keystroke). */
-    fun query(rawInput: String, limit: Int = 48, fuzzyEnabled: Boolean = false): QueryResult {
+    fun query(
+        rawInput: String,
+        limit: Int = 48,
+        fuzzyEnabled: Boolean = false,
+        fuzzyGroups: FuzzyPinyinPolicy.GroupConfig = FuzzyPinyinPolicy.GroupConfig()
+    ): QueryResult {
         val clean = rawInput.lowercase().filter { it in 'a'..'z' }
         if (clean.isEmpty()) return QueryResult("", emptyList(), emptyList())
         if (!isReady) {
@@ -326,7 +331,7 @@ class PinyinEngine(private val freqStore: WordFreqStore = WordFreqStore.NoOp) {
         val hasStrongExact = primary.any { it.consumedLen == clean.length && it.score >= 1000.0 && it.text.length >= 2 }
         val variants = buildList {
             if (clean.length >= 2) {
-                addAll(FuzzyPinyinPolicy.fuzzyVariants(clean, maxVariants = 3))
+                addAll(FuzzyPinyinPolicy.fuzzyVariants(clean, maxVariants = 3, groups = fuzzyGroups))
             }
             if (!hasStrongExact && clean.length >= 3) {
                 addAll(FuzzyPinyinPolicy.adjacentTypoVariants(clean, validSyllables, maxVariants = 3))

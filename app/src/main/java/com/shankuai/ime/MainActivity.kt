@@ -467,8 +467,9 @@ class MainActivity : Activity() {
     }
 
     private fun buildStyleTab(content: LinearLayout) {
+        // Card 1: Visual appearance & layout ergonomics
         val styleCard = makeCard()
-        styleCard.addView(sectionTitle("字体与外观"))
+        styleCard.addView(sectionTitle("外观与布局"))
         styleCard.addView(makeSwitchRow("默认粗体（B）", "切换到真·矢量外扩加粗版", prefs.isBold) { checked ->
             prefs.isBold = checked
             buildUi()
@@ -530,14 +531,6 @@ class MainActivity : Activity() {
             }
         )
         styleCard.addView(divider())
-        styleCard.addView(makeSwitchRow("模糊拼音与手滑容错", "照顾南北口音（z/zh、n/l、in/ing）和邻键按歪", prefs.fuzzyPinyinEnabled) { checked ->
-            prefs.fuzzyPinyinEnabled = checked
-        })
-        styleCard.addView(divider())
-        styleCard.addView(makeSwitchRow("语气小贴纸", "发出「收到」「好的」等短词时悄悄提供温柔替换贴纸", prefs.toneStickerEnabled) { checked ->
-            prefs.toneStickerEnabled = checked
-        })
-        styleCard.addView(divider())
         styleCard.addView(
             makeOptionGroup(
                 "横屏极客敲代码模式（紧凑 / 分体）",
@@ -553,8 +546,12 @@ class MainActivity : Activity() {
                 buildUi()
             }
         )
-        styleCard.addView(divider())
-        styleCard.addView(
+        content.addView(styleCard)
+
+        // Card 2: Ambient weather & calm sound
+        val ambienceCard = makeCard()
+        ambienceCard.addView(sectionTitle("天气与声音"))
+        ambienceCard.addView(
             makeOptionGroup(
                 "天气透光天窗强度（磨砂透光键帽）",
                 listOf(
@@ -568,10 +565,10 @@ class MainActivity : Activity() {
                 buildUi()
             }
         )
-        styleCard.addView(divider())
-        styleCard.addView(
+        ambienceCard.addView(divider())
+        ambienceCard.addView(
             makeOptionGroup(
-                "按键音色（SoundPool 预合成，零延迟）",
+                "按键音色（点击即试听，零延迟）",
                 listOf(
                     Prefs.SOUND_QUIET to "安静",
                     Prefs.SOUND_PAPER to "翻纸",
@@ -587,7 +584,31 @@ class MainActivity : Activity() {
                 buildUi()
             }
         )
-        content.addView(styleCard)
+        content.addView(ambienceCard)
+
+        // Card 3: Typing feel & grouped fuzzy pinyin
+        val assistCard = makeCard()
+        assistCard.addView(sectionTitle("输入与辅助"))
+        assistCard.addView(makeSwitchRow("模糊拼音与手滑容错", "照顾南北口音与快速盲打邻键按歪", prefs.fuzzyPinyinEnabled) { checked ->
+            prefs.fuzzyPinyinEnabled = checked
+            buildUi()
+        })
+        if (prefs.fuzzyPinyinEnabled) {
+            assistCard.addView(makeSwitchRow("  · 平翘舌", "z/zh · c/ch · s/sh", prefs.fuzzyRetroflex) { checked ->
+                prefs.fuzzyRetroflex = checked
+            })
+            assistCard.addView(makeSwitchRow("  · 鼻边音", "n/l", prefs.fuzzyNasalL) { checked ->
+                prefs.fuzzyNasalL = checked
+            })
+            assistCard.addView(makeSwitchRow("  · 前后鼻音", "in/ing · en/eng · an/ang", prefs.fuzzyBackNasal) { checked ->
+                prefs.fuzzyBackNasal = checked
+            })
+        }
+        assistCard.addView(divider())
+        assistCard.addView(makeSwitchRow("语气小贴纸", "发出「收到」「好的」等短词时悄悄提供温柔替换贴纸", prefs.toneStickerEnabled) { checked ->
+            prefs.toneStickerEnabled = checked
+        })
+        content.addView(assistCard)
 
         // Vertical-only entrance bounce tuning card
         val bounceCard = makeCard()

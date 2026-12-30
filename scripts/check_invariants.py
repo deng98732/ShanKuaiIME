@@ -330,6 +330,14 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
                 "[fuzzy-safety] PinyinEngine.kt: query() must keep fuzzyEnabled defaulting to false so exact core tests stay deterministic."
             )
 
+    fuzzy = root / "app/src/main/java/com/shankuai/ime/core/FuzzyPinyinPolicy.kt"
+    if fuzzy.is_file():
+        ftext = read_text(fuzzy)
+        if '"ngg"' in ftext or '"nng"' in ftext:
+            errors.append(
+                "[fuzzy-safety] FuzzyPinyinPolicy.kt: must not reject `ngg`/`nng` across valid Chinese syllable boundaries (e.g. zhongguo)."
+            )
+
 
 def check_readme_test_counts(root: Path, errors: list[str]) -> None:
     readme = root / "README.md"

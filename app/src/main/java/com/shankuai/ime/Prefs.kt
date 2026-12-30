@@ -88,6 +88,18 @@ class Prefs(context: Context) : WordFreqStore {
         get() = sp.getBoolean(KEY_FUZZY_PINYIN, true)
         set(value) = sp.edit().putBoolean(KEY_FUZZY_PINYIN, value).apply()
 
+    var fuzzyRetroflex: Boolean
+        get() = sp.getBoolean(KEY_FUZZY_RETROFLEX, true)
+        set(value) = sp.edit().putBoolean(KEY_FUZZY_RETROFLEX, value).apply()
+
+    var fuzzyNasalL: Boolean
+        get() = sp.getBoolean(KEY_FUZZY_NASAL_L, true)
+        set(value) = sp.edit().putBoolean(KEY_FUZZY_NASAL_L, value).apply()
+
+    var fuzzyBackNasal: Boolean
+        get() = sp.getBoolean(KEY_FUZZY_BACK_NASAL, true)
+        set(value) = sp.edit().putBoolean(KEY_FUZZY_BACK_NASAL, value).apply()
+
     var toneStickerEnabled: Boolean
         get() = sp.getBoolean(KEY_TONE_STICKER, true)
         set(value) = sp.edit().putBoolean(KEY_TONE_STICKER, value).apply()
@@ -293,6 +305,9 @@ class Prefs(context: Context) : WordFreqStore {
         const val KEY_SUNNY_SENIOR = "sunny_senior_mode"
         const val KEY_ONE_HAND = "one_hand_mode"
         const val KEY_FUZZY_PINYIN = "fuzzy_pinyin_enabled"
+        const val KEY_FUZZY_RETROFLEX = "fuzzy_retroflex"
+        const val KEY_FUZZY_NASAL_L = "fuzzy_nasal_l"
+        const val KEY_FUZZY_BACK_NASAL = "fuzzy_back_nasal"
         const val KEY_TONE_STICKER = "tone_sticker_enabled"
         const val KEY_SOUND_STYLE = "key_sound_style"
         const val KEY_CARE_BIRTHDAY = "care_birthday_mmdd"

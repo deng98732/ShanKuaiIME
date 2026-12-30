@@ -83,7 +83,14 @@ class KeyboardController(
         freqStore = prefs,
         initialEnglish = prefs.isEnglishDefault,
         quickPhrasesProvider = { prefs.quickPhrasesRaw },
-        fuzzyEnabledProvider = { prefs.fuzzyPinyinEnabled }
+        fuzzyEnabledProvider = { prefs.fuzzyPinyinEnabled },
+        fuzzyGroupsProvider = {
+            com.shankuai.ime.core.FuzzyPinyinPolicy.GroupConfig(
+                retroflex = prefs.fuzzyRetroflex,
+                nasalL = prefs.fuzzyNasalL,
+                backNasal = prefs.fuzzyBackNasal
+            )
+        }
     )
     private val popup = KeyPopupHelper(context)
     private val calmSound = CalmKeySound(context)
