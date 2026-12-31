@@ -164,16 +164,16 @@ class WeatherBackdropView(context: Context) : View(context) {
         val count = when (intensity) {
             TypingWeather.Intensity.OFF -> 0
             TypingWeather.Intensity.SOFT -> when (mode) {
-                TypingWeather.Mode.CLOUD -> 26
-                TypingWeather.Mode.SNOW -> 28
-                TypingWeather.Mode.FLOW -> 18
-                TypingWeather.Mode.NIGHT_LAMP -> 18
+                TypingWeather.Mode.CLOUD -> 12
+                TypingWeather.Mode.SNOW -> 22
+                TypingWeather.Mode.FLOW -> 14
+                TypingWeather.Mode.NIGHT_LAMP -> 14
             }
             TypingWeather.Intensity.VIVID -> when (mode) {
-                TypingWeather.Mode.CLOUD -> 38
-                TypingWeather.Mode.SNOW -> 42
-                TypingWeather.Mode.FLOW -> 26
-                TypingWeather.Mode.NIGHT_LAMP -> 24
+                TypingWeather.Mode.CLOUD -> 20
+                TypingWeather.Mode.SNOW -> 32
+                TypingWeather.Mode.FLOW -> 22
+                TypingWeather.Mode.NIGHT_LAMP -> 20
             }
         }
         particles = List(count) { i ->
@@ -242,14 +242,14 @@ class WeatherBackdropView(context: Context) : View(context) {
         // 1. Ambient outside particles
         val maxCount = when (intensity) {
             TypingWeather.Intensity.OFF -> 0
-            TypingWeather.Intensity.SOFT -> 30
-            TypingWeather.Intensity.VIVID -> 44
+            TypingWeather.Intensity.SOFT -> if (mode == TypingWeather.Mode.CLOUD) 12 else 22
+            TypingWeather.Intensity.VIVID -> if (mode == TypingWeather.Mode.CLOUD) 20 else 32
         }
         val spawnProb = when (mode) {
-            TypingWeather.Mode.FLOW -> 0.42f
-            TypingWeather.Mode.CLOUD -> 0.68f
-            TypingWeather.Mode.SNOW -> 0.28f
-            TypingWeather.Mode.NIGHT_LAMP -> 0.14f
+            TypingWeather.Mode.FLOW -> 0.34f
+            TypingWeather.Mode.CLOUD -> if (intensity == TypingWeather.Intensity.VIVID) 0.42f else 0.24f
+            TypingWeather.Mode.SNOW -> 0.22f
+            TypingWeather.Mode.NIGHT_LAMP -> 0.12f
         }
         val nextParticles = if (particles.size < maxCount && Random.nextFloat() < spawnProb) {
             particles + TypingWeather.spawnParticle(mode, Random.nextFloat())
@@ -337,10 +337,10 @@ class WeatherBackdropView(context: Context) : View(context) {
         val fh = fb.height.toFloat()
         val eff = TypingWeather.effectScaleForIntensity(intensity).coerceAtMost(1.15f)
         val baseAlpha = when (mode) {
-            TypingWeather.Mode.CLOUD -> (if (isDarkTheme) 72 else 54) * eff
-            TypingWeather.Mode.NIGHT_LAMP -> (if (isDarkTheme) 56 else 40) * eff
-            else -> (if (isDarkTheme) 44 else 36) * eff // winter snow sill frost mist
-        }.toInt().coerceIn(0, 115)
+            TypingWeather.Mode.CLOUD -> (if (isDarkTheme) 36 else 26) * eff
+            TypingWeather.Mode.NIGHT_LAMP -> (if (isDarkTheme) 34 else 24) * eff
+            else -> (if (isDarkTheme) 28 else 22) * eff // winter snow sill frost mist
+        }.toInt().coerceIn(0, 62)
 
         // Bottom condensation gradient
         fogMistPaint.shader = LinearGradient(
@@ -387,7 +387,7 @@ class WeatherBackdropView(context: Context) : View(context) {
                     Shader.TileMode.REPEAT,
                     Shader.TileMode.REPEAT
                 )
-                grainPaint.alpha = (baseAlpha * 1.35f).toInt().coerceIn(28, 125)
+                grainPaint.alpha = (baseAlpha * 1.1f).toInt().coerceIn(16, 62)
                 fc.drawRect(0f, 0f, fw, fh, grainPaint)
             }
         }
@@ -777,10 +777,11 @@ class WeatherBackdropView(context: Context) : View(context) {
             when (p.kind) {
                 TypingWeather.Mode.CLOUD -> {
                     val rgb = if (isDarkTheme) 0xFFBFDBFE.toInt() else 0xFFFFFFFF.toInt()
-                    strokePaint.strokeWidth = dp(0.75f + 0.65f * p.depth)
-                    strokePaint.color = withAlpha(rgb, ((0.20f + 0.22f * p.depth) * lifeA * 255f).toInt())
-                    val dx = -dp((4.2f + gust * 7.5f) * p.depth)
-                    val dy = dp(15f * p.depth)
+                    val rainTone = if (intensity == TypingWeather.Intensity.VIVID) 0.17f else 0.10f
+                    strokePaint.strokeWidth = dp(0.55f + 0.40f * p.depth)
+                    strokePaint.color = withAlpha(rgb, (rainTone * p.depth * lifeA * 255f).toInt())
+                    val dx = -dp((3.0f + gust * 4.5f) * p.depth)
+                    val dy = dp(12f * p.depth)
                     canvas.drawLine(px, py, px + dx, py + dy, strokePaint)
                 }
 
@@ -891,8 +892,9 @@ class WeatherBackdropView(context: Context) : View(context) {
 
     private fun drawWetTrails(canvas: Canvas, w: Float, h: Float, eff: Float) {
         if (trails.isEmpty()) return
-        val darkShadowA = if (isDarkTheme) 72f else 34f
-        val coreGlowA = if (isDarkTheme) 108f else 132f
+        val tier = if (intensity == TypingWeather.Intensity.VIVID) 0.46f else 0.28f
+        val darkShadowA = (if (isDarkTheme) 48f else 22f) * tier
+        val coreGlowA = (if (isDarkTheme) 84f else 112f) * tier
         for (t in trails) {
             val x1 = t.x1 * w
             val y1 = t.y1 * h
@@ -900,57 +902,61 @@ class WeatherBackdropView(context: Context) : View(context) {
             val y2 = t.y2 * h
             val widthPx = dp(t.widthDp)
             val life = t.life.coerceIn(0f, 1f) * eff
-            strokePaint.strokeWidth = widthPx + dp(0.9f)
+            strokePaint.strokeWidth = widthPx + dp(0.6f)
             strokePaint.color = withAlpha(0xFF0F172A.toInt(), (life * darkShadowA).toInt())
             canvas.drawLine(x1, y1, x2, y2, strokePaint)
 
-            strokePaint.strokeWidth = max(dp(0.65f), widthPx * 0.62f)
+            strokePaint.strokeWidth = max(dp(0.50f), widthPx * 0.56f)
             strokePaint.color = withAlpha(0xFFF1F8FF.toInt(), (life * coreGlowA).toInt())
-            canvas.drawLine(x1 + dp(0.35f), y1, x2 + dp(0.35f), y2, strokePaint)
+            canvas.drawLine(x1 + dp(0.25f), y1, x2 + dp(0.25f), y2, strokePaint)
         }
     }
 
     private fun drawGlassDroplets(canvas: Canvas, w: Float, h: Float, eff: Float) {
         if (droplets.isEmpty()) return
+        // SOFT = 极简微雨 (whisper quiet), VIVID = 轻柔自然 (gentle & understated)
+        val tier = if (intensity == TypingWeather.Intensity.VIVID) 0.54f else 0.36f
         for (d in droplets) {
             val r = dp(d.radiusDp)
-            val stretch = if (d.moving) (1f + d.vy * 1.15f).coerceIn(1f, 1.46f) else 1f
+            val stretch = if (d.moving) (1f + d.vy * 1.15f).coerceIn(1f, 1.30f) else 1f
             val rx = r / sqrt(stretch)
             val ry = r * stretch
             val cx = d.x * w
             val cy = d.y * h
 
             // 1. Soft inner shadow cast by bead
-            dropRect.set(cx - rx * 1.02f + dp(0.6f), cy - ry * 1.02f + dp(0.9f), cx + rx * 1.02f + dp(0.6f), cy + ry * 1.02f + dp(0.9f))
-            fillPaint.color = withAlpha(0xFF0A0F1C.toInt(), ((if (isDarkTheme) 80 else 36) * eff).toInt())
+            dropRect.set(cx - rx * 1.02f + dp(0.45f), cy - ry * 1.02f + dp(0.7f), cx + rx * 1.02f + dp(0.45f), cy + ry * 1.02f + dp(0.7f))
+            fillPaint.color = withAlpha(0xFF0A0F1C.toInt(), ((if (isDarkTheme) 62 else 28) * eff * tier).toInt())
             canvas.drawOval(dropRect, fillPaint)
 
-            // 2. Translucent body + darker top refraction rim
+            // 2. Translucent body + delicate darker top rim
             dropRect.set(cx - rx, cy - ry, cx + rx, cy + ry)
             fillPaint.color = if (isDarkTheme) {
-                withAlpha(0xFF334155.toInt(), (112 * eff).toInt())
+                withAlpha(0xFF334155.toInt(), (88 * eff * tier).toInt())
             } else {
-                withAlpha(0xFF64748B.toInt(), (58 * eff).toInt())
+                withAlpha(0xFF64748B.toInt(), (48 * eff * tier).toInt())
             }
             canvas.drawOval(dropRect, fillPaint)
 
-            // Bright inverted lens lower half
-            dropRect.set(cx - rx * 0.86f, cy - ry * 0.08f, cx + rx * 0.86f, cy + ry * 0.90f)
-            fillPaint.color = withAlpha(0xFFF0F9FF.toInt(), ((if (isDarkTheme) 118 else 148) * eff).toInt())
+            // Gentle inverted lens lower half
+            dropRect.set(cx - rx * 0.84f, cy - ry * 0.06f, cx + rx * 0.84f, cy + ry * 0.88f)
+            fillPaint.color = withAlpha(0xFFF0F9FF.toInt(), ((if (isDarkTheme) 115 else 142) * eff * tier).toInt())
             canvas.drawOval(dropRect, fillPaint)
 
-            // 3. Upper-left crisp indoor specular highlight dot
-            val hx = cx - rx * 0.30f
-            val hy = cy - ry * 0.32f
-            val hr = max(dp(0.48f), rx * 0.25f)
-            fillPaint.color = withAlpha(0xFFFFFFFF.toInt(), ((if (isDarkTheme) 195 else 225) * eff).toInt())
+            // 3. Understated upper-left indoor specular glint
+            val hx = cx - rx * 0.28f
+            val hy = cy - ry * 0.30f
+            val hr = max(dp(0.38f), rx * 0.22f)
+            fillPaint.color = withAlpha(0xFFFFFFFF.toInt(), ((if (isDarkTheme) 168 else 198) * eff * tier).toInt())
             canvas.drawCircle(hx, hy, hr, fillPaint)
 
-            // 4. Lower caustic crescent rim
-            strokePaint.strokeWidth = max(dp(0.45f), r * 0.16f)
-            strokePaint.color = withAlpha(0xFFFFFFFF.toInt(), ((if (isDarkTheme) 108 else 155) * eff).toInt())
-            dropRect.set(cx - rx * 0.66f, cy - ry * 0.32f, cx + rx * 0.66f, cy + ry * 0.82f)
-            canvas.drawArc(dropRect, 28f, 124f, false, strokePaint)
+            // 4. Faint lower caustic crescent rim (skip on tiny micro-beads to keep glass serene)
+            if (d.radiusDp >= 1.6f) {
+                strokePaint.strokeWidth = max(dp(0.38f), r * 0.13f)
+                strokePaint.color = withAlpha(0xFFFFFFFF.toInt(), ((if (isDarkTheme) 88 else 124) * eff * tier).toInt())
+                dropRect.set(cx - rx * 0.64f, cy - ry * 0.30f, cx + rx * 0.64f, cy + ry * 0.80f)
+                canvas.drawArc(dropRect, 30f, 120f, false, strokePaint)
+            }
         }
     }
 

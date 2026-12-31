@@ -46,10 +46,11 @@ class TypingWeatherTest {
         val samples = (0..10).map { TypingWeather.spawnParticle(TypingWeather.Mode.CLOUD, it / 10f).x }
         assertTrue("Expected rain across left & right sides", samples.minOrNull()!! < 0.1f && samples.maxOrNull()!! > 0.9f)
         assertEquals(255, TypingWeather.keyAlphaForIntensity(TypingWeather.Intensity.OFF))
-        assertTrue(TypingWeather.keyAlphaForIntensity(TypingWeather.Intensity.SOFT) in 185..215)
-        assertTrue(TypingWeather.keyAlphaForIntensity(TypingWeather.Intensity.VIVID) in 140..165)
+        assertTrue(TypingWeather.keyAlphaForIntensity(TypingWeather.Intensity.SOFT) in 205..225)
+        assertTrue(TypingWeather.keyAlphaForIntensity(TypingWeather.Intensity.VIVID) in 175..195)
         assertEquals(255, TypingWeather.barAlphaForIntensity(TypingWeather.Intensity.OFF))
         assertTrue(TypingWeather.barAlphaForIntensity(TypingWeather.Intensity.VIVID) < TypingWeather.keyAlphaForIntensity(TypingWeather.Intensity.VIVID))
+        assertTrue(TypingWeather.barAlphaForIntensity(TypingWeather.Intensity.VIVID) < TypingWeather.barAlphaForIntensity(TypingWeather.Intensity.SOFT))
     }
 
     @Test
@@ -69,24 +70,25 @@ class TypingWeatherTest {
     fun glassSimulation_rainLeavesTrailsAndMergesDropsUnderGravity() {
         val sim = TypingWeather.GlassSimulation(Random(7))
         sim.clear()
-        // Place one heavy moving drop just above a static smaller bead so they coalesce
-        sim.addManualDrop(xNorm = 0.50f, yNorm = 0.20f, radiusDp = 3.5f, moving = true)
-        sim.addManualDrop(xNorm = 0.50f, yNorm = 0.215f, radiusDp = 2.0f, moving = false)
+        // Place one gentle moving drop just above a static smaller bead so they coalesce
+        sim.addManualDrop(xNorm = 0.50f, yNorm = 0.20f, radiusDp = 2.5f, moving = true)
+        sim.addManualDrop(xNorm = 0.50f, yNorm = 0.212f, radiusDp = 1.6f, moving = false)
 
         var sawTrails = false
         var sawClearMarks = false
         var maxMergedRadius = 0f
-        repeat(80) {
+        repeat(100) {
             val out = sim.step(TypingWeather.Mode.CLOUD, TypingWeather.Season.WINTER, TypingWeather.Intensity.VIVID, 0.04f)
             if (out.trails.isNotEmpty()) sawTrails = true
             if (out.clearMarks.isNotEmpty()) sawClearMarks = true
             out.droplets.forEach { if (it.radiusDp > maxMergedRadius) maxMergedRadius = it.radiusDp }
             assertTrue("All droplet coordinates finite", out.droplets.all { it.x.isFinite() && it.y.isFinite() && it.radiusDp > 0f })
-            assertTrue("Trail count bounded", out.trails.size <= 260)
+            assertTrue("Droplet radius capped at gentle 3.45dp", out.droplets.all { it.radiusDp <= 3.46f })
+            assertTrue("Trail count bounded", out.trails.size <= 160)
         }
         assertTrue("Expected sliding raindrop to leave wet trail segments", sawTrails)
         assertTrue("Expected sliding raindrop to emit fog clear marks", sawClearMarks)
-        assertTrue("Expected colliding drops to merge into larger radius (> 3.5dp), got $maxMergedRadius", maxMergedRadius > 3.5f)
+        assertTrue("Expected colliding drops to merge into larger radius (> 2.5dp), got $maxMergedRadius", maxMergedRadius > 2.5f)
     }
 
     @Test

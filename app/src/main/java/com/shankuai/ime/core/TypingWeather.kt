@@ -229,39 +229,42 @@ object TypingWeather {
             val vivid = intensity == Intensity.VIVID
             when (mode) {
                 Mode.CLOUD -> {
-                    val staticCount = if (vivid) 52 else 34
-                    val movingCount = if (vivid) 10 else 6
+                    // SOFT = 极简微雨, VIVID = 轻柔自然
+                    val staticCount = if (vivid) 22 else 12
+                    val movingCount = if (vivid) 3 else 2
                     repeat(staticCount) {
-                        droplets.add(spawnDroplet(rand(0.02f, 0.98f), rand(0.03f, 0.96f), heavy = false))
+                        droplets.add(spawnDroplet(rand(0.03f, 0.97f), rand(0.04f, 0.95f), heavy = false, vivid = vivid))
                     }
                     repeat(movingCount) {
-                        droplets.add(spawnDroplet(rand(0.05f, 0.95f), rand(0.02f, 0.72f), heavy = true))
+                        droplets.add(spawnDroplet(rand(0.06f, 0.94f), rand(0.04f, 0.65f), heavy = true, vivid = vivid))
                     }
                 }
                 Mode.NIGHT_LAMP -> {
-                    val count = if (vivid) 16 else 11
+                    val count = if (vivid) 12 else 7
                     repeat(count) {
                         droplets.add(
                             spawnDroplet(
                                 x = rand(0.04f, 0.96f),
-                                y = rand(0.58f, 0.95f),
+                                y = rand(0.60f, 0.95f),
                                 heavy = false,
-                                radiusDp = rand(1.0f, 2.2f),
-                                isDew = true
+                                radiusDp = rand(0.8f, 1.6f),
+                                isDew = true,
+                                vivid = vivid
                             )
                         )
                     }
                 }
                 Mode.FLOW -> {
-                    val count = if (vivid) 18 else 12
+                    val count = if (vivid) 12 else 7
                     repeat(count) {
                         droplets.add(
                             spawnDroplet(
                                 x = rand(0.04f, 0.96f),
                                 y = rand(0.10f, 0.92f),
                                 heavy = false,
-                                radiusDp = rand(1.1f, 2.4f),
-                                isDew = true
+                                radiusDp = rand(0.85f, 1.7f),
+                                isDew = true,
+                                vivid = vivid
                             )
                         )
                     }
@@ -269,57 +272,61 @@ object TypingWeather {
                 Mode.SNOW -> {
                     when (season) {
                         Season.WINTER -> {
-                            val count = if (vivid) 14 else 9
+                            val count = if (vivid) 10 else 6
                             repeat(count) {
                                 droplets.add(
                                     spawnDroplet(
                                         rand(0.04f, 0.96f),
-                                        rand(0.22f, 0.94f),
+                                        rand(0.24f, 0.94f),
                                         heavy = false,
-                                        radiusDp = rand(1.0f, 2.1f),
-                                        isDew = true
+                                        radiusDp = rand(0.8f, 1.5f),
+                                        isDew = true,
+                                        vivid = vivid
                                     )
                                 )
                             }
                         }
                         Season.SPRING -> {
-                            val count = if (vivid) 12 else 8
+                            val count = if (vivid) 9 else 5
                             repeat(count) {
                                 droplets.add(
                                     spawnDroplet(
                                         rand(0.05f, 0.95f),
-                                        rand(0.58f, 0.94f),
+                                        rand(0.60f, 0.94f),
                                         heavy = false,
-                                        radiusDp = rand(1.0f, 2.0f),
-                                        isDew = true
+                                        radiusDp = rand(0.8f, 1.5f),
+                                        isDew = true,
+                                        vivid = vivid
                                     )
                                 )
                             }
                         }
                         Season.SUMMER -> {
-                            val count = if (vivid) 10 else 6
-                            repeat(count) {
-                                droplets.add(
-                                    spawnDroplet(
-                                        rand(0.06f, 0.94f),
-                                        rand(0.10f, 0.90f),
-                                        heavy = false,
-                                        radiusDp = rand(1.4f, 2.6f),
-                                        isDew = true
-                                    )
-                                )
-                            }
-                        }
-                        Season.AUTUMN -> {
                             val count = if (vivid) 7 else 4
                             repeat(count) {
                                 droplets.add(
                                     spawnDroplet(
                                         rand(0.06f, 0.94f),
-                                        rand(0.62f, 0.94f),
+                                        rand(0.12f, 0.90f),
                                         heavy = false,
                                         radiusDp = rand(1.0f, 1.9f),
-                                        isDew = true
+                                        isDew = true,
+                                        vivid = vivid
+                                    )
+                                )
+                            }
+                        }
+                        Season.AUTUMN -> {
+                            val count = if (vivid) 5 else 3
+                            repeat(count) {
+                                droplets.add(
+                                    spawnDroplet(
+                                        rand(0.06f, 0.94f),
+                                        rand(0.64f, 0.94f),
+                                        heavy = false,
+                                        radiusDp = rand(0.8f, 1.4f),
+                                        isDew = true,
+                                        vivid = vivid
                                     )
                                 )
                             }
@@ -348,18 +355,22 @@ object TypingWeather {
             }
 
             val vivid = intensity == Intensity.VIVID
-            val maxDrops = if (mode == Mode.CLOUD) (if (vivid) 72 else 48) else 22
-            val maxTrails = if (vivid) 260 else 180
+            val maxDrops = if (mode == Mode.CLOUD) (if (vivid) 30 else 16) else 14
+            val maxTrails = if (vivid) 160 else 90
+            val speedScale = if (vivid) 0.48f else 0.32f
+            val maxMergeR = if (vivid) 3.45f else 2.75f
+            val trailDecay = if (vivid) 0.19f else 0.28f
 
-            // Periodically land fresh rain drops on glass during rainy mode
+            // Periodically land delicate fresh rain drops on glass during rainy mode
             if (mode == Mode.CLOUD && droplets.size < maxDrops) {
-                val spawnRate = if (vivid) 4.8f else 3.2f
+                val spawnRate = if (vivid) 1.05f else 0.45f
                 if (rng.nextFloat() < dt * spawnRate) {
                     droplets.add(
                         spawnDroplet(
-                            x = rand(0.02f, 0.98f),
-                            y = rand(0.02f, 0.88f),
-                            heavy = rng.nextFloat() < 0.24f
+                            x = rand(0.03f, 0.97f),
+                            y = rand(0.03f, 0.86f),
+                            heavy = rng.nextFloat() < 0.15f,
+                            vivid = vivid
                         )
                     )
                 }
@@ -381,56 +392,58 @@ object TypingWeather {
 
                 when (mode) {
                     Mode.CLOUD -> {
+                        val releaseThreshold = if (vivid) 2.0f else 1.62f
                         if (!nMoving) {
                             nStick -= dt
-                            if (nr >= 2.95f || (nStick <= 0f && nr > 2.25f)) {
+                            if (nStick <= 0f && nr >= releaseThreshold) {
                                 nMoving = true
-                                nvy = rand(0.055f, 0.12f)
+                                nvy = rand(0.024f, 0.052f) * speedScale
                             } else if (nStick <= 0f) {
-                                nStick = rand(3.0f, 7.5f)
+                                nStick = rand(5.0f, 11.5f)
                             }
                         }
 
                         if (nMoving) {
-                            // Stick-slip hesitation + gravity acceleration by droplet mass
-                            val slip = 0.50f + 0.58f * max(0f, sin(elapsedSec * 3.6f + d.wobblePhase))
-                            val massFactor = ((nr - 1.4f) / 2.6f).coerceIn(0.35f, 2.25f)
-                            val targetVy = (0.09f + massFactor * 0.28f) * slip
-                            nvy += (targetVy - nvy) * min(1f, dt * 4.2f)
-                            nvx = sin(ny * 16f + d.wobblePhase) * 0.028f - windGust * 0.085f
+                            // Calm stick-slip hesitation + gentle gravity glide
+                            val slip = 0.42f + 0.58f * max(0f, sin(elapsedSec * 2.4f + d.wobblePhase))
+                            val massFactor = ((nr - 1.1f) / 2.2f).coerceIn(0.35f, 1.85f)
+                            val targetVy = (0.055f + massFactor * 0.16f) * speedScale * slip
+                            nvy += (targetVy - nvy) * min(1f, dt * 3.2f)
+                            nvx = sin(ny * 12f + d.wobblePhase) * 0.015f - windGust * 0.042f
                             val prevX = nx
                             val prevY = ny
-                            nx = (nx + nvx * dt).coerceIn(0.015f, 0.985f)
+                            nx = (nx + nvx * dt).coerceIn(0.02f, 0.98f)
                             ny += nvy * dt
 
                             if (allowFogMarks) {
-                                clearMarks.add(ClearMark(nx, ny, nr * 2.15f))
+                                clearMarks.add(ClearMark(nx, ny, nr * 1.9f))
                             }
 
                             val dist = hypot(nx - nLastX, ny - nLastY)
-                            if (dist >= 0.012f) {
+                            if (dist >= 0.014f) {
                                 trails.add(
                                     TrailSegment(
                                         x1 = nLastX,
                                         y1 = nLastY,
                                         x2 = nx,
                                         y2 = ny,
-                                        widthDp = max(0.8f, nr * 0.68f),
+                                        widthDp = max(if (vivid) 0.60f else 0.50f, nr * if (vivid) 0.50f else 0.42f),
                                         life = 1f
                                     )
                                 )
                                 nLastX = nx
                                 nLastY = ny
-                                if (droplets.size < maxDrops + 10 && nr > 2.5f && rng.nextFloat() < 0.20f) {
+                                if (droplets.size < maxDrops + 4 && nr > 2.2f && rng.nextFloat() < 0.12f) {
                                     droplets.add(
                                         spawnDroplet(
                                             x = prevX,
                                             y = prevY,
                                             heavy = false,
-                                            radiusDp = rand(0.9f, 1.45f)
+                                            radiusDp = rand(0.75f, 1.15f),
+                                            vivid = vivid
                                         )
                                     )
-                                    nr = max(2.05f, nr - 0.045f)
+                                    nr = max(1.65f, nr - 0.03f)
                                 }
                             }
                         }
@@ -522,12 +535,12 @@ object TypingWeather {
                         val hitDist = ((cur.radiusDp + db.radiusDp) / 280f) * 1.15f
                         if (hypot(cur.x - db.x, cur.y - db.y) < hitDist) {
                             val totalMass = cur.mass + db.mass
-                            val mergedR = min(5.6f, sqrt(cur.radiusDp * cur.radiusDp + db.radiusDp * db.radiusDp * 0.85f))
+                            val mergedR = min(maxMergeR, sqrt(cur.radiusDp * cur.radiusDp + db.radiusDp * db.radiusDp * 0.80f))
                             cur = cur.copy(
                                 x = (cur.x * cur.mass + db.x * db.mass) / totalMass,
                                 y = (cur.y * cur.mass + db.y * db.mass) / totalMass,
                                 radiusDp = mergedR,
-                                vy = min(0.55f, cur.vy + 0.055f)
+                                vy = min(0.28f * speedScale, cur.vy + 0.025f * speedScale)
                             )
                             droplets.removeAt(b)
                             if (b < a) a--
@@ -543,7 +556,7 @@ object TypingWeather {
             var t = trails.size - 1
             while (t >= 0) {
                 val seg = trails[t]
-                val nextLife = seg.life - dt * 0.09f
+                val nextLife = seg.life - dt * trailDecay
                 if (nextLife <= 0f) {
                     trails.removeAt(t)
                 } else {
@@ -574,17 +587,22 @@ object TypingWeather {
             x: Float,
             y: Float,
             heavy: Boolean,
-            radiusDp: Float = if (heavy) rand(3.35f, 4.95f) else rand(1.05f, 2.75f),
+            vivid: Boolean = true,
+            radiusDp: Float = if (heavy) {
+                if (vivid) rand(2.05f, 2.95f) else rand(1.65f, 2.35f)
+            } else {
+                if (vivid) rand(0.85f, 1.70f) else rand(0.70f, 1.35f)
+            },
             isDew: Boolean = false
         ): GlassDroplet = GlassDroplet(
             id = nextId++,
             x = x,
             y = y,
             radiusDp = radiusDp,
-            vy = if (heavy) rand(0.06f, 0.14f) else 0f,
+            vy = if (heavy) rand(0.022f, 0.048f) * (if (vivid) 0.48f else 0.32f) else 0f,
             moving = heavy,
             wobblePhase = rand(0f, (2.0 * PI).toFloat()),
-            stickTimer = if (heavy) rand(0.15f, 0.7f) else rand(1.6f, 6.2f),
+            stickTimer = if (heavy) rand(0.4f, 1.5f) else rand(3.8f, 11.0f),
             lastTrailX = x,
             lastTrailY = y,
             isDew = isDew
@@ -694,25 +712,28 @@ object TypingWeather {
         return out
     }
 
-    /** Returns the frosted keycap face alpha (0..255) so weather shines clearly through keys. */
+    /**
+     * Returns the frosted keycap face alpha (0..255).
+     * SOFT = 极简微雨 (calm matte frosted), VIVID = 轻柔自然 (gentle translucent glass).
+     */
     fun keyAlphaForIntensity(intensity: Intensity): Int = when (intensity) {
         Intensity.OFF -> 255
-        Intensity.SOFT -> 196 // ~77% frosted glass
-        Intensity.VIVID -> 152 // ~60% clear glass pane
+        Intensity.SOFT -> 214 // ~84% calm matte frosted
+        Intensity.VIVID -> 182 // ~71% soft translucent glass
     }
 
     /** Returns the top candidate bar background alpha (0..255) so the glass window spans edge-to-edge. */
     fun barAlphaForIntensity(intensity: Intensity): Int = when (intensity) {
         Intensity.OFF -> 255
-        Intensity.SOFT -> 142 // ~56% translucent glass bar
-        Intensity.VIVID -> 88  // ~35% airy glass bar revealing rain/lamp behind candidates
+        Intensity.SOFT -> 168 // ~66% quiet frosted bar
+        Intensity.VIVID -> 132 // ~52% soft translucent bar
     }
 
     /** Returns keycap lip alpha (0..255) softened proportionally when glass mode is on. */
     fun lipAlphaForIntensity(intensity: Intensity): Int = when (intensity) {
         Intensity.OFF -> 255
-        Intensity.SOFT -> 180
-        Intensity.VIVID -> 122
+        Intensity.SOFT -> 196
+        Intensity.VIVID -> 158
     }
 
     /** Returns the visual opacity multiplier for weather layers & particles. */
