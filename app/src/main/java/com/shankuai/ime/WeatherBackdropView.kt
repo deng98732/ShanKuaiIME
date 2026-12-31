@@ -55,7 +55,6 @@ class WeatherBackdropView(context: Context) : View(context) {
     private val skyPaint = Paint()
     private val lampPaint = Paint()
     private val sheenPaint = Paint()
-    private val sillPaint = Paint()
     private val dropRect = RectF()
     private val pathBuf = Path()
 
@@ -455,17 +454,6 @@ class WeatherBackdropView(context: Context) : View(context) {
             floatArrayOf(0.32f, 0.49f, 0.58f),
             Shader.TileMode.CLAMP
         )
-
-        val sillH = dp(8.5f)
-        val sillTop = if (isDarkTheme) 0xFF6B4E37.toInt() else 0xFFD9BC9B.toInt()
-        val sillMid = if (isDarkTheme) 0xFF4B3524.toInt() else 0xFFC29E79.toInt()
-        val sillBot = if (isDarkTheme) 0xFF2D1F15.toInt() else 0xFFA27E5B.toInt()
-        sillPaint.shader = LinearGradient(
-            0f, h - sillH, 0f, h,
-            intArrayOf(sillTop, sillMid, sillBot),
-            floatArrayOf(0f, 0.48f, 1f),
-            Shader.TileMode.CLAMP
-        )
     }
 
     private fun skyPaletteFor(
@@ -537,6 +525,9 @@ class WeatherBackdropView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f || intensity == TypingWeather.Intensity.OFF) return
         val eff = TypingWeather.effectScaleForIntensity(intensity)
+        // Clip strictly to weatherView bounds so wet trails never bleed into bottom nav padding
+        val saveCount = canvas.save()
+        canvas.clipRect(0f, 0f, w, h)
 
         // ===== Layer 1: Outside Atmosphere =====
         skyPaint.alpha = (255 * eff.coerceAtMost(1.05f)).toInt()
@@ -595,9 +586,7 @@ class WeatherBackdropView(context: Context) : View(context) {
         // Subtle diagonal glass pane sheen
         sheenPaint.alpha = (255 * eff.coerceAtMost(1f)).toInt()
         canvas.drawRect(0f, 0f, w, h, sheenPaint)
-
-        // Restrained warm wooden windowsill band along bottom edge
-        drawWindowsill(canvas, w, h, eff)
+        canvas.restoreToCount(saveCount)
     }
 
     private fun drawCitySkyline(canvas: Canvas, w: Float, h: Float, eff: Float) {
@@ -675,23 +664,6 @@ class WeatherBackdropView(context: Context) : View(context) {
         fillPaint.color = withAlpha(0xFFFFF4D6.toInt(), (112f * strength).toInt())
         canvas.drawOval(dropRect, fillPaint)
         canvas.restore()
-    }
-
-    private fun drawWindowsill(canvas: Canvas, w: Float, h: Float, eff: Float) {
-        val sillH = dp(8.5f)
-        sillPaint.alpha = (255 * eff.coerceAtMost(1f) * (if (isDarkTheme) 0.90f else 0.72f)).toInt()
-        canvas.drawRect(0f, h - sillH, w, h, sillPaint)
-
-        // Subtle horizontal wood grain streaks
-        strokePaint.strokeWidth = dp(0.75f)
-        strokePaint.color = withAlpha(if (isDarkTheme) 0xFF21160E.toInt() else 0xFF8B6847.toInt(), (42 * eff).toInt())
-        canvas.drawLine(0f, h - sillH * 0.52f, w, h - sillH * 0.52f, strokePaint)
-        canvas.drawLine(w * 0.12f, h - sillH * 0.25f, w * 0.88f, h - sillH * 0.25f, strokePaint)
-
-        // Crisp top sill lip specular edge catching indoor light
-        strokePaint.strokeWidth = dp(1.0f)
-        strokePaint.color = withAlpha(if (isDarkTheme) 0xFFFFE0B2.toInt() else 0xFFFFFFFF.toInt(), ((if (isDarkTheme) 98 else 148) * eff).toInt())
-        canvas.drawLine(0f, h - sillH + dp(0.5f), w, h - sillH + dp(0.5f), strokePaint)
     }
 
     private fun drawBokehLights(canvas: Canvas, w: Float, h: Float, eff: Float) {

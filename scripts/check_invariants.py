@@ -321,6 +321,10 @@ def check_ambient_and_appearance_sync(root: Path, errors: list[str]) -> None:
             errors.append(
                 "[weather-low-power] WeatherBackdropView.kt: must expose setLowPowerMode() so secondary panels throttle frame rate."
             )
+        if "drawWindowsill" in wtext:
+            errors.append(
+                "[no-windowsill-bar] WeatherBackdropView.kt: must not draw a horizontal wooden windowsill bar under the bottom key row."
+            )
 
     engine = root / "app/src/main/java/com/shankuai/ime/core/PinyinEngine.kt"
     if engine.is_file():
