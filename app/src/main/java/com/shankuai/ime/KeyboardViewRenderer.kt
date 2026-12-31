@@ -194,6 +194,11 @@ class KeyboardViewRenderer(
         return if (alpha >= 255) color else (color and 0x00FFFFFF) or (alpha shl 24)
     }
 
+    private fun frostedBar(color: Int, cfg: RenderConfig): Int {
+        val alpha = com.shankuai.ime.core.TypingWeather.barAlphaForIntensity(cfg.weatherIntensity)
+        return if (alpha >= 255) color else (color and 0x00FFFFFF) or (alpha shl 24)
+    }
+
     /**
      * Renders the dynamic top bar content next to the persistent [MascotView] slot.
      * Keeping the mascot outside this container guarantees smooth squash-and-stretch
@@ -936,7 +941,7 @@ class KeyboardViewRenderer(
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(10).toFloat()
-                setColor(frosted(cfg.theme.barBg, cfg))
+                setColor(frostedBar(cfg.theme.barBg, cfg))
                 setStroke(dp(1), cfg.theme.barDivider)
             }
             addView(MascotView(context).apply {
@@ -2436,15 +2441,32 @@ class KeyboardViewRenderer(
     }
 
     private fun keycapDrawable(faceColor: Int, lipColor: Int, radiusDp: Float, pressed: Boolean = false): LayerDrawable {
+        val faceAlpha = (faceColor ushr 24) and 0xFF
+        val isGlass = faceAlpha < 250
+        val effectiveLip = if (isGlass) {
+            val scaledA = (((lipColor ushr 24) and 0xFF) * (faceAlpha / 255f) * 1.15f).toInt().coerceIn(28, 255)
+            (lipColor and 0x00FFFFFF) or (scaledA shl 24)
+        } else {
+            lipColor
+        }
         val lip = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(radiusDp).toFloat()
-            setColor(lipColor)
+            setColor(effectiveLip)
         }
         val face = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(radiusDp).toFloat()
             setColor(faceColor)
+            if (isGlass) {
+                val r = (faceColor ushr 16) and 0xFF
+                val g = (faceColor ushr 8) and 0xFF
+                val b = faceColor and 0xFF
+                val lum = (r * 299 + g * 587 + b * 114) / 1000
+                // Crisp subtle frosted-glass rim highlight for realistic key edges over the window
+                val rimColor = if (lum < 135) 0x3DFFFFFF else 0x80FFFFFF.toInt()
+                setStroke(maxOf(1, dp(0.75f).toInt()), rimColor)
+            }
         }
         return LayerDrawable(arrayOf(lip, face)).apply {
             if (pressed) {

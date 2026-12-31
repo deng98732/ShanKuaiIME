@@ -383,18 +383,21 @@ class KeyboardController(
             }
         }
 
+        val wIntensity = com.shankuai.ime.core.TypingWeather.Intensity.fromPref(prefs.weatherIntensity)
+        val barBgColor = applyBarAlpha(theme.barBg, wIntensity)
+        val dividerColor = applyDividerAlpha(theme.barDivider, wIntensity)
+
         topBarDividerTop = View(context).apply {
-            setBackgroundColor(theme.barDivider)
+            setBackgroundColor(dividerColor)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
         }
 
         topBarWrapper = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            background = floatingTopDrawable(theme.barBg)
+            background = floatingTopDrawable(barBgColor)
             clipChildren = false
             clipToPadding = false
-            setBackgroundColor(theme.barBg)
             setPadding(dp(6), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -465,7 +468,7 @@ class KeyboardController(
         topBarWrapper.addView(rightSlot)
 
         topBarDividerBottom = View(context).apply {
-            setBackgroundColor(theme.barDivider)
+            setBackgroundColor(dividerColor)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
         }
 
@@ -476,7 +479,23 @@ class KeyboardController(
             )
         }
 
-        val bodyHost = FrameLayout(context).apply {
+        val windowContent = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            addView(topBarDividerTop)
+            addView(topBarWrapper)
+            addView(topBarDividerBottom)
+            addView(bodyContainer)
+        }
+
+        val windowHost = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -484,16 +503,24 @@ class KeyboardController(
         }
         weatherView = WeatherBackdropView(context).apply {
             applyTheme(theme)
-            setIntensity(com.shankuai.ime.core.TypingWeather.Intensity.fromPref(prefs.weatherIntensity))
+            setIntensity(wIntensity)
             setActive(prefs.weatherEnabled)
-            // Height starts at 0 and mirrors bodyContainer's measured height strictly
+            // Clip glass window neatly to the rounded floating top corners of the keyboard card
+            val cornerPx = dp(14).toFloat()
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height + cornerPx.toInt(), cornerPx)
+                }
+            }
+            clipToOutline = true
+            // Height starts at 0 and mirrors windowContent's measured height strictly
             // so the weather layer can NEVER expand the IME window.
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0
             )
         }
-        bodyContainer.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+        windowContent.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
             val h = (bottom - top).coerceAtLeast(0)
             if (::weatherView.isInitialized && weatherView.layoutParams.height != h) {
                 // Defer layoutParams mutation out of the active layout pass
@@ -507,13 +534,10 @@ class KeyboardController(
                 }
             }
         }
-        bodyHost.addView(weatherView)
-        bodyHost.addView(bodyContainer)
+        windowHost.addView(weatherView)
+        windowHost.addView(windowContent)
 
-        rootLayout.addView(topBarDividerTop)
-        rootLayout.addView(topBarWrapper)
-        rootLayout.addView(topBarDividerBottom)
-        rootLayout.addView(bodyHost)
+        rootLayout.addView(windowHost)
         sendGlowBar = View(context).apply {
             alpha = 0f
             background = GradientDrawable().apply {
@@ -572,11 +596,14 @@ class KeyboardController(
     fun refreshAppearance() {
         if (!::rootLayout.isInitialized) return
         theme = KeyboardTheme.resolve(context, prefs.themeMode)
+        val wIntensity = com.shankuai.ime.core.TypingWeather.Intensity.fromPref(prefs.weatherIntensity)
+        val barBgColor = applyBarAlpha(theme.barBg, wIntensity)
+        val dividerColor = applyDividerAlpha(theme.barDivider, wIntensity)
         rootLayout.background = floatingTopDrawable(theme.bgTray, theme.barDivider)
         listener.onBackgroundColorChanged(theme.bgTray)
-        topBarWrapper.background = floatingTopDrawable(theme.barBg)
-        topBarDividerTop.setBackgroundColor(theme.barDivider)
-        topBarDividerBottom.setBackgroundColor(theme.barDivider)
+        topBarWrapper.background = floatingTopDrawable(barBgColor)
+        topBarDividerTop.setBackgroundColor(dividerColor)
+        topBarDividerBottom.setBackgroundColor(dividerColor)
         applyBubbleTheme()
         if (::sendGlowBar.isInitialized) {
             sendGlowBar.background = GradientDrawable().apply {
@@ -863,6 +890,9 @@ class KeyboardController(
         if (state.isPasswordField || points <= 0) return
         weatherController.recordType(android.os.SystemClock.uptimeMillis(), points)
         updateWeatherMode()
+        if (::weatherView.isInitialized && prefs.weatherEnabled) {
+            weatherView.pulseGust((0.08f * points).coerceAtMost(0.26f))
+        }
         val oldXp = prefs.mascotXp
         val newXp = oldXp + points
         prefs.mascotXp = newXp
@@ -1255,6 +1285,9 @@ class KeyboardController(
         receiptTracker.recordBackspace(todayDayKey(), state.isPasswordField)
         prefs.typingReceiptRaw = receiptTracker.serialize()
         updateWeatherMode()
+        if (::weatherView.isInitialized && prefs.weatherEnabled && consecutiveBackspaces >= 2) {
+            weatherView.pulseGust(0.16f)
+        }
         feedback()
         if (::mascotView.isInitialized) {
             if (consecutiveBackspaces >= 3) {
@@ -1634,7 +1667,10 @@ class KeyboardController(
 
     private fun updateWeatherMode() {
         if (!::weatherView.isInitialized || !prefs.weatherEnabled) return
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val cal = java.util.Calendar.getInstance()
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val month = cal.get(java.util.Calendar.MONTH) + 1
+        weatherView.setSeason(com.shankuai.ime.core.TypingWeather.Season.fromMonth(month))
         weatherView.setMode(weatherController.resolveMode(android.os.SystemClock.uptimeMillis(), hour))
     }
 
@@ -1651,8 +1687,27 @@ class KeyboardController(
             weatherView.setActive(next != com.shankuai.ime.core.TypingWeather.Intensity.OFF)
             if (next != com.shankuai.ime.core.TypingWeather.Intensity.OFF) updateWeatherMode()
         }
+        if (::topBarWrapper.isInitialized) {
+            topBarWrapper.background = floatingTopDrawable(applyBarAlpha(theme.barBg, next))
+        }
+        if (::topBarDividerTop.isInitialized) topBarDividerTop.setBackgroundColor(applyDividerAlpha(theme.barDivider, next))
+        if (::topBarDividerBottom.isInitialized) topBarDividerBottom.setBackgroundColor(applyDividerAlpha(theme.barDivider, next))
         showMascotBubble("天气窗：${next.label}", autoHideMs = 1200L)
         applyRender(InputStateMachine.RenderScope.ALL)
+    }
+
+    private fun applyBarAlpha(color: Int, intensity: com.shankuai.ime.core.TypingWeather.Intensity): Int {
+        val alpha = com.shankuai.ime.core.TypingWeather.barAlphaForIntensity(intensity)
+        return if (alpha >= 255) color else (color and 0x00FFFFFF) or (alpha shl 24)
+    }
+
+    private fun applyDividerAlpha(color: Int, intensity: com.shankuai.ime.core.TypingWeather.Intensity): Int {
+        val alpha = when (intensity) {
+            com.shankuai.ime.core.TypingWeather.Intensity.OFF -> (color ushr 24) and 0xFF
+            com.shankuai.ime.core.TypingWeather.Intensity.SOFT -> 96
+            com.shankuai.ime.core.TypingWeather.Intensity.VIVID -> 52
+        }
+        return (color and 0x00FFFFFF) or (alpha shl 24)
     }
 
     override fun getSmartClipSuggestion(): com.shankuai.ime.core.SmartClipSuggester.Suggestion? {
