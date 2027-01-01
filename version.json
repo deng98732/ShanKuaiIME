@@ -1,8 +1,8 @@
 {
-  "versionCode": 32,
-  "versionName": "2.9.0",
-  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.9.0/ShanKuaiIME-v2.9.0-release.apk",
-  "changelog": "1. 视觉与面板统一：竖屏统一 12dp 悬浮圆角顶部与 1dp 边线；展开候选区对齐手账荧光笔高亮并复用长按轻菜单（置顶/注音/拆单字/忘记）；全二级面板打通磨砂透光与大字阳光模式。\n2. 横屏极客告别盲打：新增 L1 实时光标上下文镜（等宽高亮光标，密码框自动隐藏）与 L3 按住 ◉ 透视幽灵态（松手即复原）；点 {}/()/[] 自动居中光标，补齐 ↑/↓/=/->//:。\n3. 便利性与省电升级：设置页音色点击即试听；剪贴板历史旧记录挂上就地智能快捷按钮；天气层在非主键盘面板自动降帧省电。\n4. 设置页梳理与精细化：外观页拆分为「外观与布局 / 天气与声音 / 输入与辅助」三张清爽卡片；模糊拼音新增平翘舌、鼻边音、前后鼻音分组开关。\n5. 守卫与验收：新增 [peek-alpha-restore]、[weather-low-power] 与 [fuzzy-safety] 防回归守卫，全部 36 类 / 157 项单测与全量不变量检查通过。",
-  "sha256": "8343b418bccab25b46c5b27563580d0e816a8900e5ea790975a160a8f662aee3",
+  "versionCode": 33,
+  "versionName": "2.9.1",
+  "downloadUrl": "https://github.com/deng98732/ShanKuaiIME/releases/download/v2.9.1/ShanKuaiIME-v2.9.1-release.apk",
+  "changelog": "1. 修复天气窗底部出现突兀木质横条的问题，完全移除 drawWindowsill 并收口 sillPaint。\n2. WeatherBackdropView.onDraw 新增 clipRect 严格裁边，防止雨痕线条渗出至底部留白区。\n3. 包含双层轻柔细雨物理、四季天色、城市天际线与磨砂高光边（0a3ac9f），并新增 [no-windowsill-bar] 不变量守卫。",
+  "sha256": "b134f7b1f2e9335a4d5d1e2d8ae2c8cc8c5fe0a502e5ed2e3b427799c0e6fa47",
   "forceUpdate": false
 }

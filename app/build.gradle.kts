@@ -20,8 +20,8 @@ android {
         applicationId = "com.shankuai.ime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 32
-        versionName = "2.9.0"
+        versionCode = 33
+        versionName = "2.9.1"
     }
 
     signingConfigs {
