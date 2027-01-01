@@ -6,7 +6,7 @@
 - 发版：`.\scripts\release.ps1 -VersionName "<x.y.z>" -Changelog "<说明>"`
 
 ## 需人工拍板的禁区（机器无法拦截）
-- 美术/UI/体验取舍或 `/in-your-own-words`：先发计划与可交互原型，用户同意后再改代码或发布。
+- 美术/UI/体验取舍或 `/in-your-own-words`：先发计划、可交互原型及**同构图并排预览对比概念图**（涉及多档位/多方案视觉对比时必须先出图直观比较，并如实注明 AI 概念图与程序化 Canvas 实机效果的差异），用户同意后再改代码或发布。
 - 未经确认不得改动 `app/src/main/assets/pinyin_dict.tsv`、`syllables.txt`、`keystore/`、`*.jks`、`keystore.properties`。
 - 发版必须先 `gh release create` 上传签名 APK，确认成功后再提交推送 `version.json` 到 `main`。
 
@@ -23,4 +23,4 @@
 | 晨昏主题全量对比度审计 / 外观字段同步 / 模糊拼音不劫持 | `check_invariants.py` `[ambient-palette]` `[appearance-sync]` `[fuzzy-safety]` + `ThemePaletteTest` | Test / Check |
 | 单音节不截断 / 词频不劫持 / 连删不毁键 / 语气贴纸移动光标即失效 / emoji 不断裂 / 弹入锁 `scaleX=alpha=1` | `PinyinEngineTest` / `InputStateMachineTest` / `WordTileBombTest` / `DraftPadTest` / `BouncePolicyTest` | Test |
 | `build.gradle.kts` / `version.json` / `README` 测试数同步 & tag 唯一 | `check_invariants.py` `[version]` `[docs]` + `release.ps1` | Check |
-| 设计先预览 / 发布顺序 / 词库与密钥禁改 | 本文件 | Doc |
+| 设计先对比预览图 / 发布顺序 / 词库与密钥禁改 | 本文件 | Doc |
